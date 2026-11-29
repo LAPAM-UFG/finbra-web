@@ -111,6 +111,12 @@ jobs:
             ${{ env.ATUALIZACAO_RAIZ }}/snapshot_base.json
             ${{ env.ATUALIZACAO_RAIZ }}/plano_publicacao.json
             ${{ env.ATUALIZACAO_RAIZ }}/**/auditoria*.json
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/energia_normalizada.json
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/mmgd_municipios.parquet
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/mmgd_referencias.parquet
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/mmgd_coortes.parquet
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/siga_usinas.parquet
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/siga_localizacoes.parquet
             ${{ env.ATUALIZACAO_RAIZ }}/backup_r2/
           if-no-files-found: ignore
           retention-days: 90

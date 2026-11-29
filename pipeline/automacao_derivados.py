@@ -110,7 +110,15 @@ def perdas(old,new,keys):
         if not cond:return 0
         join=' AND '.join('a."'+k+'" IS NOT DISTINCT FROM b."'+k+'"'for k in keys)
         n=c.execute('SELECT count(*)FROM read_parquet(?)a LEFT JOIN read_parquet(?)b ON '+join+' WHERE '+cond,[str(old),str(new)]).fetchone()[0]
-        if n:raise ValueError(f'{n} linhas perderam valores publicados: {new}')
+        if n:
+            sample=c.execute('SELECT to_json(a),to_json(b) FROM read_parquet(?)a LEFT JOIN read_parquet(?)b ON '+join+' WHERE '+cond+' LIMIT 20',[str(old),str(new)]).fetchall()
+            rows=[]
+            for left,right in sample:
+                before,after=json.loads(left),json.loads(right) if right else {}
+                missing={col:dict(antes=before[col],depois=after.get(col),condicao_antes=before.get(col+'_cond'),condicao_depois=after.get(col+'_cond')) for col in cols if before[col] is not None and after.get(col) is None}
+                rows.append(dict(chaves={key:before[key]for key in keys},perdas=missing))
+            salvar_json(Path(new).with_name('auditoria_perdas_'+Path(new).stem+'.json'),dict(ok=False,linhas_afetadas=n,amostra_limitada=n>20,linhas=rows))
+            raise ValueError(f'{n} linhas perderam valores publicados: {new}')
         return n
     finally:c.close()
 

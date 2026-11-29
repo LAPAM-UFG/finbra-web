@@ -10,16 +10,36 @@ Bolsa Família e INSS vêm das fontes oficiais, em familias.py.
 Uso:
     py pipeline/externos.py
 """
+import ssl
 import time
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 
-try:  # o servidor do IBGE não envia o certificado intermediário; o repositório do SO resolve
-    import truststore
-    truststore.inject_into_ssl()
-except ImportError:
-    pass
+
+def sessao():
+    """Usa certificados do SO sem trocar o SSLContext de bibliotecas já importadas."""
+    session = requests.Session()
+    try:
+        from truststore import SSLContext
+    except ImportError:
+        return session
+
+    class CertificadosSistema(HTTPAdapter):
+        def init_poolmanager(self, *args, **kwargs):
+            kwargs['ssl_context'] = SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            return super().init_poolmanager(*args, **kwargs)
+
+        def proxy_manager_for(self, proxy, **kwargs):
+            kwargs['ssl_context'] = SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            return super().proxy_manager_for(proxy, **kwargs)
+
+    session.mount('https://', CertificadosSistema())
+    return session
+
+
+HTTP = sessao()
 
 from config import SILVER
 
@@ -35,7 +55,7 @@ BCB_IPCA_12 = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.13522/dados"
 def get_json(url, **params):
     for tentativa in range(5):
         try:
-            r = requests.get(url, params=params, timeout=300)
+            r = HTTP.get(url, params=params, timeout=300)
             r.raise_for_status()
             return r.json()
         except requests.RequestException as e:
