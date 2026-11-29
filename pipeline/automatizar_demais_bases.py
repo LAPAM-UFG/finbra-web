@@ -90,7 +90,7 @@ def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=()):
                 # Alguns componentes possuem chaves compostas próprias, validadas pelo ETL.
                 if keys and p.name not in ['vacinacao_catalogo.parquet','fns_composicao.parquet','vacinacao_territorios.parquet','vacinacao.parquet']:perdas(p,target,keys)
         from validar_atualizacao import gerar as validar
-        report['cobertura']=cobertura_downloads(base,out,snap,root/'cobertura_downloads')
+        report['cobertura']=cobertura_downloads(base,out,snap,root/'cobertura_downloads',contexts)
         # Reusa as entradas já fixadas pelos geradores. O Snapshot confere cada
         # tamanho e SHA novamente, sem repetir downloads de temas preservados.
         locais=[p.parent for p in root.rglob('gold')if p.is_dir()]

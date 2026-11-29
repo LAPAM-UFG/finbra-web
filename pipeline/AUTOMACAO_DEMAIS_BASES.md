@@ -76,6 +76,14 @@ anteriores, somente como entradas: tamanho e hash são conferidos antes do uso.
 7. O validador percorre o grafo completo, confere hashes, geografia, indicadores,
    cobertura e correspondência entre manifestos. Uma perda de dados publicados,
    formato desconhecido ou divergência de total interrompe a rodada.
+   A potência municipal de projetos SIGA (`ene_siga_projeto_mw`) pode passar a
+   indisponível quando a ANEEL retifica o projeto para vários municípios. A
+   justificativa exige os agregados com hashes idênticos aos fixados pelo painel,
+   CEG em mais de um município, fase "Construção não iniciada", contagem de
+   projetos consistente e condição 2 no ano do retrato. Cada célula fica na
+   auditoria com valor anterior, condição, CEG e edição da fonte; as demais
+   perdas continuam bloqueadas. Todas as linhas são conferidas, mesmo quando
+   a amostra exibida na auditoria se limita a 20.
 8. Só então prepara os objetos e ativa os manifestos; o global é o último.
    Substituições usam a condição de ETag, backup e reversão em caso de falha.
 

@@ -96,7 +96,7 @@ def fechar(publicado,base,snap,root):
     return raiox(base,snap,root/'raiox')
 
 
-def perdas(old,new,keys):
+def perdas(old,new,keys,justificar=None):
     """Uma célula publicada não pode desaparecer silenciosamente numa retificação."""
     c=duckdb.connect(config={'memory_limit':'2GB','threads':2})
     try:
@@ -111,19 +111,26 @@ def perdas(old,new,keys):
         join=' AND '.join('a."'+k+'" IS NOT DISTINCT FROM b."'+k+'"'for k in keys)
         n=c.execute('SELECT count(*)FROM read_parquet(?)a LEFT JOIN read_parquet(?)b ON '+join+' WHERE '+cond,[str(old),str(new)]).fetchone()[0]
         if n:
-            sample=c.execute('SELECT to_json(a),to_json(b) FROM read_parquet(?)a LEFT JOIN read_parquet(?)b ON '+join+' WHERE '+cond+' LIMIT 20',[str(old),str(new)]).fetchall()
-            rows=[]
-            for left,right in sample:
-                before,after=json.loads(left),json.loads(right) if right else {}
-                missing={col:dict(antes=before[col],depois=after.get(col),condicao_antes=before.get(col+'_cond'),condicao_depois=after.get(col+'_cond')) for col in cols if before[col] is not None and after.get(col) is None}
-                rows.append(dict(chaves={key:before[key]for key in keys},perdas=missing))
-            salvar_json(Path(new).with_name('auditoria_perdas_'+Path(new).stem+'.json'),dict(ok=False,linhas_afetadas=n,amostra_limitada=n>20,linhas=rows))
-            raise ValueError(f'{n} linhas perderam valores publicados: {new}')
+            cursor=c.execute('SELECT to_json(a),to_json(b) FROM read_parquet(?)a LEFT JOIN read_parquet(?)b ON '+join+' WHERE '+cond,[str(old),str(new)])
+            rows=[];aceitas=recusadas=0
+            while batch:=cursor.fetchmany(128):
+                for left,right in batch:
+                    before,after=json.loads(left),json.loads(right) if right else {}
+                    missing={}
+                    for col in cols:
+                        if before[col]is None or after.get(col)is not None:continue
+                        proof=justificar(before,after,col)if justificar else None
+                        if proof:aceitas+=1
+                        else:recusadas+=1
+                        missing[col]=dict(antes=before[col],depois=after.get(col),condicao_antes=before.get(col+'_cond'),condicao_depois=after.get(col+'_cond'),**({'justificativa':proof}if proof else {}))
+                    if len(rows)<20:rows.append(dict(chaves={key:before[key]for key in keys},perdas=missing))
+            salvar_json(Path(new).with_name('auditoria_perdas_'+Path(new).stem+'.json'),dict(ok=not recusadas,linhas_afetadas=n,celulas_justificadas=aceitas,celulas_recusadas=recusadas,amostra_limitada=n>20,linhas=rows))
+            if recusadas:raise ValueError(f'{n} linhas perderam valores publicados: {new}')
         return n
     finally:c.close()
 
 
-def cobertura_downloads(publicado,base,snap,root):
+def cobertura_downloads(publicado,base,snap,root,contexts=()):
     from atualizacao_artefatos import Snapshot
     old=ler(publicado/'gold/downloads/manifesto.json');new=ler(base/'gold/downloads/manifesto.json')
     resolver=Snapshot(root,[base,publicado,snap.raiz,*snap.caches],copiar_cache=False)
@@ -135,5 +142,11 @@ def cobertura_downloads(publicado,base,snap,root):
         b=after[id]
         if a['sha256']==b['sha256']:continue
         ap=resolver.obter(a['caminho'],a);bp=resolver.obter(b['caminho'],b)
-        perdas(ap,bp,['cod_ibge','ano']);checked.append(id)
+        justificar=None
+        if id=='painel_energia_parquet':
+            energia=next((ctx for ctx in contexts if ctx.rotina.id=='energia'and getattr(ctx,'painel',None)),None)
+            if energia:
+                from automacao_energia import projetos_compartilhados
+                justificar=projetos_compartilhados(base,energia.fontes)
+        perdas(ap,bp,['cod_ibge','ano'],justificar);checked.append(id)
     return dict(ok=True,conjuntos_conferidos=checked)

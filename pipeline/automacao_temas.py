@@ -150,7 +150,7 @@ def seguranca(ctx):
             ctx.obter_oficial(r['url'],r['arquivo'])
     f.adquirir(ctx.fontes);meta=ler(ctx.fontes/'sinesp_fontes.json')
     sim_publicado(ctx,'seguranca')
-    changed=ctx.mudou(dict(sinesp=fatos(meta['arquivos']),sim=sha(ctx.fontes/'sim_seguranca.parquet')),codigo=('seguranca.py','seguranca_sinesp.py','seguranca_definicoes.py'))
+    changed=ctx.mudou(dict(sinesp=fatos(meta['arquivos']),sim=sha(ctx.fontes/'sim_seguranca.parquet')),codigo=('seguranca.py','seguranca_sinesp.py','seguranca_definicoes.py','seguranca_municipios.json','mobilidade_municipios.json'))
     if changed:
         n.gerar(ctx.fontes);sim_publicado(ctx,'seguranca');construir(ctx,'seguranca')
     guardar(ctx,['sinesp_fontes.json','sinesp_normalizado.json','sinesp_anual.parquet','sinesp_mensal.parquet',*[r['arquivo']for r in meta['arquivos']]])

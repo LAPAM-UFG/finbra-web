@@ -1,5 +1,6 @@
 [
   {"uf":"MG","nome":"BARÃO DE MONTE ALTO","cod_ibge":3105509,"fonte":"https://www.ibge.gov.br/explica/codigos-dos-municipios.php"},
   {"uf":"RN","nome":"AÇU","cod_ibge":2400208,"fonte":"https://www.ibge.gov.br/cidades-e-estados/rn/assu.html"},
-  {"uf":"SE","nome":"GRACHO CARDOSO","cod_ibge":2802601,"fonte":"https://www.ibge.gov.br/cidades-e-estados/se/graccho-cardoso.html"}
+  {"uf":"SE","nome":"GRACHO CARDOSO","cod_ibge":2802601,"fonte":"https://www.ibge.gov.br/cidades-e-estados/se/graccho-cardoso.html"},
+  {"uf":"MA","nome":"GOVERNADOR EDISON LOBÃO","cod_ibge":2104552,"fonte":"https://www.ibge.gov.br/cidades-e-estados/ma/governador-edison-lobao.html","renomeacao":"https://governadoredisonlobao.ma.gov.br/portal2021/projeto/public/index.php/noticia/ribeiraozinho-do-maranhao-municipio-inicia-nova-fase-com-mudanca-oficial-de-nome"}
 ]

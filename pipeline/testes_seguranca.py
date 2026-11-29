@@ -1,12 +1,31 @@
-import tempfile,unittest
+import contextlib,io,json,tempfile,unittest
 from pathlib import Path
 import numpy as np,pandas as pd,duckdb
 from seguranca import taxa,trienio,destino_seguro
-from seguranca_sinesp import anual,valores_evento
+from seguranca_sinesp import anual,valores_evento,gerar
+from seguranca_definicoes import SINESP
+from seguranca_fontes import sha
 from seguranca_sim import agrupar,validar_particoes
 from comparacoes_base import Quadro
 
 class SegurancaTest(unittest.TestCase):
+ def test_nome_antigo_mantem_serie_do_municipio_renomeado(self):
+  with tempfile.TemporaryDirectory()as td:
+   root=Path(td);source=root/'fonte.xlsx';source.write_bytes(b'edicao-oficial-fixada')
+   digest=sha(source)
+   (root/'sinesp_fontes.json').write_text(json.dumps(dict(arquivos=[dict(ano=2025,arquivo=source.name,sha256=digest)])),encoding='utf-8')
+   aliases=json.loads(Path(__file__).with_name('seguranca_municipios.json').read_bytes())
+   geo=dict(municipios=[[a['cod_ibge'],'Ribeirãozinho do Maranhão'if a['cod_ibge']==2104552 else a['nome'],a['uf']]for a in aliases])
+   (root/'geografia.json').write_text(json.dumps(geo),encoding='utf-8')
+   rows=[dict(uf='MA',municipio='GOVERNADOR EDISON LOBÃO',evento=v[2],data_referencia=pd.Timestamp(2025,month,1),total_vitima=1.,total=2.,abrangencia='Estadual')for v in SINESP.values()for month in range(1,13)]
+   cache=root/'sinesp_2025_leitura.parquet';pd.DataFrame(rows).to_parquet(cache,index=False)
+   cache.with_suffix('.origem.json').write_text(json.dumps(dict(sha256=digest)),encoding='utf-8')
+   with contextlib.redirect_stdout(io.StringIO()):gerar(root)
+   result=pd.read_parquet(root/'sinesp_anual.parquet')
+   self.assertEqual(set(result.cod_ibge),{2104552});self.assertEqual(len(result),len(SINESP));self.assertTrue(result.meses.eq(12).all())
+   # A mesma grafia em outra UF continua sem correspondência.
+   wrong=pd.DataFrame(rows);wrong['uf']='PI';wrong.to_parquet(cache,index=False)
+   with contextlib.redirect_stdout(io.StringIO()),self.assertRaisesRegex(ValueError,'correspondências municipais'):gerar(root)
  def test_meios_de_agressao_formam_particao_sem_somar_suicidio(self):
   codes=['X93','X94','X95','X99','Y00','X91','Y04','Y09','X85','Y08','X70','V01']
   x=pd.DataFrame(dict(cid=codes,cid4=[c+'0'for c in codes],SEXO='1',idade_anos=30,RACACOR='4',ESC='4',LOCOCOR='1',mes_obito=1,ano=2024,municipio6=520890,uf_codigo=52))
