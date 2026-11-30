@@ -53,9 +53,11 @@ def ibge(ctx):
 
 
 def previdencia(ctx):
-    closed=datetime.now(ZoneInfo('America/Sao_Paulo')).year-1;old=ler(ctx.base/'gold/manifesto.json')['fontes']['inss'];last=max(old.get('anos',[closed]))
-    ctx.executar('automacao_nucleo.py','previdencia','--saida',ctx.raiz/'temporario','--anos',*range(last-1,closed+1),data_dir=ctx.base)
-    key='silver/inss_municipios.parquet';changed=ctx.mudou(sha(ctx.base/key),codigo=('familias.py','gold.py'))
+    from previdencia_fontes import anos_a_conferir
+    closed=datetime.now(ZoneInfo('America/Sao_Paulo')).year-1
+    key='silver/inss_municipios.parquet';existing=pd.read_parquet(ctx.base/key,columns=['exercicio']).exercicio.unique()
+    ctx.executar('automacao_nucleo.py','previdencia','--saida',ctx.raiz/'temporario','--anos',*anos_a_conferir(existing,closed),data_dir=ctx.base)
+    changed=ctx.mudou(sha(ctx.base/key),codigo=('familias.py','previdencia_fontes.py','gold.py'))
     if changed:fiscal(ctx)
     target=ctx.fontes/'inss_municipios.parquet';shutil.copy2(ctx.base/key,target);guardar(ctx,[target.name]);return changed
 
@@ -63,6 +65,11 @@ def previdencia(ctx):
 def educacao_saude(ctx):
     area=ctx.rotina.id;closed=datetime.now(ZoneInfo('America/Sao_Paulo')).year-1
     old=ler(ctx.base/'gold/manifesto.json')['fontes'][area];last=max(old['anos'])
+    if area=='siope':
+        from siope_gerencial import primaria_disponivel,atualizar
+        if not primaria_disponivel(last):
+            # Sem o catálogo anual OData, só revalida definições já publicadas.
+            return atualizar(ctx,[y for y in old['anos']if last-1<=y<=closed])
     fixar_silver(ctx,('silver/'+area+'/',))
     before={p.relative_to(ctx.base).as_posix():sha(p)for p in(ctx.base/('gold/'+area)).glob('*.parquet')}
     ctx.executar(area+'.py','--anos',f'{last-1}-{closed}','--refazer',data_dir=ctx.base)
@@ -143,11 +150,12 @@ def worker(args):
             if df.empty or df.duplicated(keys).any():raise ValueError('IBGE sem chave única')
             df.sort_values(keys).to_parquet(args.saida/(name+'.parquet'),index=False,compression='zstd')
     elif args.acao=='previdencia':
-        from familias import inss,PREVIDENCIA
+        from familias import inss
+        from previdencia_fontes import url_arquivo,HISTORICO
         from atualizacao_fontes import HTTP
         from config import GOLD
         last=max(ler(GOLD/'manifesto.json')['fontes']['inss']['anos'])
-        required={PREVIDENCIA.format(ano=y)for y in args.anos if y<=last}
+        required={url_arquivo(y)for y in args.anos if y<=last or y in HISTORICO}
         def obter(url,dest):
             with HTTP.get(url,stream=True,timeout=(30,180))as response:
                 if response.status_code==404 and url not in required:return False

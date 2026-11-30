@@ -23,6 +23,7 @@ FIXOS={'gold/ipca.parquet','gold/saude_educacao.parquet','gold/assistencia/fonte
 
 
 def mutavel(key):
+    if key=='gold/siope/indicadores_fonte.json':return True
     if key in PONTEIROS or key in FIXOS:return True
     if key.startswith(('gold/clima/','gold/munic/')):
         return key.endswith('.parquet') or key.endswith(('painel_indice.json',))

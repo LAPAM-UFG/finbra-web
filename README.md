@@ -172,6 +172,16 @@ tabelas para a IA (`siope_*`, `siops_indicadores`), de 2013 em diante.
 | Saúde | `pipeline/siops.py`: série histórica de indicadores municipais do TABNET/DATASUS, uma consulta por UF e ano. `gold/siops/indicadores.parquet` (formato longo: código, indicador, unidade, valor). Só municípios |
 | Resumo das páginas | `pipeline/saude_educacao.py` (chamado no fim dos dois): `gold/saude_educacao.parquet`, uma linha por ente e ano com os indicadores das páginas. Indicadores do SIOPE achados pelo texto (os códigos mudam entre anos); os que a fonte deixou de calcular ficam de fora |
 
+Se o OData do SIOPE estiver indisponível, a automação usa o CSV do
+[Relatório Gerencial oficial do FNDE](https://www.fnde.gov.br/siope/relatorio-gerencial/dist/)
+por `pipeline/siope_gerencial.py`: apenas indicadores do 6º bimestre, sem média entre entes,
+validando município/UF, esfera e definição de cada indicador. IDs estaduais e municipais
+não são intercambiáveis. Os demais detalhamentos conservam a edição anterior, identificada
+em `fontes.siope.indicadores_atualizados` e `gold/siope/indicadores_fonte.json`.
+Valores que o próprio serviço devolve com asteriscos são documentados e preservam a célula
+anterior; qualquer outra perda de valor bloqueia a atualização. O resumo, a Educação,
+comparações, mapas, Raio X, downloads e API são reconstruídos antes da publicação.
+
 ### Mercado de trabalho (RAIS e Novo CAGED)
 
 Microdados do PDET (Ministério do Trabalho), baixados à mão do FTP para a pasta de brutos
@@ -727,9 +737,11 @@ cd web && npm test         # rotas do site sobre os dados locais (DuckDB-WASM no
   Pendente: os arquivos do Auxílio Brasil trazem só o benefício regular, sem o Benefício Extraordinário
   (MP 1.076/2021) que completava o mínimo de R$ 400/R$ 600; por isso o valor anual de 2021 a 2023 fica
   vazio (as famílias estão completas) até haver uma fonte para esse complemento.
-- **Ministério da Previdência:** benefícios emitidos pelo INSS por município, dezembro de cada ano
-  (`ben_municipios_especie_AAAA.xlsx`), gravados em `silver/inss_municipios.parquet`. Publicados para 2017
-  e 2019 em diante; os demais anos ficam em branco (os microdados do INSS começam em jul/2021).
+- **Ministério da Previdência:** quantidade de benefícios emitidos pelo INSS em dezembro, por município
+  do órgão pagador (não são pessoas por residência), em `silver/inss_municipios.parquet`. A série 2013–2025
+  inclui os arquivos do [catálogo histórico oficial](https://www.gov.br/previdencia/pt-br/assuntos/previdencia-social/estatisticas-municipais-2000-a-2022),
+  recuperados por `previdencia_fontes.py` para 2013–2016 e 2018. O coletor seleciona a folha de quantidade,
+  valida ano, colunas e totais, preserva zero e ausência e reavalia lacunas na automação.
 - O painel da pesquisa LAPAM (`.dta`) não é usado pelo pipeline nem pelo site.
 
 ## Pergunte aos dados: fila, cruzamentos nacionais, valores reais e exportação

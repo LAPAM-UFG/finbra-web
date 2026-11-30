@@ -16,6 +16,23 @@ from automacao_contexto import Contexto
 
 
 class TestFontes(unittest.TestCase):
+    def test_user_agent_fns_preserva_validacao_condicional_e_hash(self):
+        class Response:
+            def __init__(self,status):self.status_code=status;self.headers={'Content-Length':'3','ETag':'"edicao"'}
+            def __enter__(self):return self
+            def __exit__(self,*args):pass
+            def raise_for_status(self):pass
+            def iter_content(self,*args):yield b'abc'
+        with tempfile.TemporaryDirectory()as d:
+            ctx=Contexto.__new__(Contexto);ctx.fontes=Path(d)
+            with patch('automacao_contexto.HTTP.get',side_effect=[Response(200),Response(304),Response(304)])as get:
+                args=('https://portalfns.saude.gov.br/oficial.xlsx','fns.xlsx')
+                first=ctx.obter_oficial(*args,headers={'User-Agent':'finbra-web/pesquisa'})
+                self.assertEqual(first,ctx.obter_oficial(*args,headers={'User-Agent':'finbra-web/pesquisa'}))
+                self.assertEqual(get.call_args.kwargs['headers'],{'Accept-Encoding':'identity','User-Agent':'finbra-web/pesquisa','If-None-Match':'"edicao"'})
+                (ctx.fontes/'fns.xlsx').write_bytes(b'corrompido')
+                with self.assertRaisesRegex(ValueError,'304 sem cópia íntegra'):ctx.obter_oficial(*args,headers={'User-Agent':'finbra-web/pesquisa'})
+
     def test_temporario_so_pode_ser_descartado_dentro_da_rotina(self):
         with tempfile.TemporaryDirectory()as d:
             root=Path(d);ctx=Contexto.__new__(Contexto);ctx.raiz=root/'rotina';ctx.fontes=ctx.raiz/'fontes';ctx.fontes.mkdir(parents=True)

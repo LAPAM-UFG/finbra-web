@@ -31,13 +31,13 @@ import unicodedata
 import zipfile
 from datetime import date
 from pathlib import Path
-from xml.etree import ElementTree as ET
 
 import duckdb
 import pandas as pd
 import requests
 
 from config import SILVER
+from previdencia_fontes import url_arquivo as url_inss, ler_arquivo as ler_inss
 
 PORTAL = "https://portaldatransparencia.gov.br/download-de-dados"
 PREVIDENCIA = "https://www.gov.br/previdencia/pt-br/assuntos/previdencia-social/arquivos/ben_municipios_especie_{ano}.xlsx"
@@ -180,37 +180,16 @@ def atualizar_mapa():
 
 # ---------------- INSS (planilhas anuais da Previdência) ----------------
 
-NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
-
-
-def _linhas_xlsx(z: zipfile.ZipFile, folha: str, textos: list[str]):
-    for row in ET.fromstring(z.read(folha)).find("m:sheetData", NS).findall("m:row", NS):
-        vals = []
-        for c in row.findall("m:c", NS):
-            v = c.find("m:v", NS)
-            s = v.text if v is not None else ""
-            vals.append(textos[int(s)] if c.get("t") == "s" and s else s)
-        # o código IBGE está na 1ª coluna (até 2021) ou na 2ª (2022+); as colunas de valores são as mesmas
-        for i in (0, 1):
-            if len(vals) > 12 and re.fullmatch(r"\d{7}", vals[i] or ""):
-                yield int(vals[i]), vals[2:]
-                break
-
-
 def inss(anos: list[int], temporario: Path,baixador=baixar):
     """Benefícios emitidos em dezembro, por município, de cada ano com planilha publicada."""
     saida = []
     for ano in anos:
         arq = Path(tempfile.mkdtemp(dir=temporario)) / f"{ano}.xlsx"
-        if not baixador(PREVIDENCIA.format(ano=ano), arq):
+        if not baixador(url_inss(ano), arq):
             print(f"  INSS {ano}: planilha não publicada")
             continue
-        with zipfile.ZipFile(arq) as z:
-            textos = ["".join(t.text or "" for t in si.iter("{%s}t" % NS["m"]))
-                      for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS)]
-            for cod, v in _linhas_xlsx(z, "xl/worksheets/sheet1.xml", textos):
-                num = lambda i: float(v[i - 2]) if v[i - 2] not in ("", None) else None  # noqa: E731
-                saida.append((ano, cod, num(3), num(7), num(10), num(11), num(12)))
+        saida.extend(ler_inss(arq, ano))
+        assert arq.parent.resolve().is_relative_to(temporario.resolve()) and arq.parent.resolve() != temporario.resolve()
         shutil.rmtree(arq.parent, ignore_errors=True)
         print(f"  INSS {ano} ok")
     if not saida:

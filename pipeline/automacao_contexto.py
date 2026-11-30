@@ -94,7 +94,7 @@ class Contexto:
         print('Executando '+script+' · '+self.rotina.id,flush=True)
         subprocess.run([sys.executable,str(REPO/'pipeline'/script),*map(str,args)],cwd=REPO,env=taskenv,check=True)
 
-    def obter_oficial(self,url,nome):
+    def obter_oficial(self,url,nome,headers=None):
         """GET condicional: um 304 só é aceito com a cópia e o hash conferidos."""
         from automacao_insumos import caminho_relativo
         key=caminho_relativo(nome);target=self.fontes/key
@@ -102,7 +102,7 @@ class Contexto:
         meta=target.with_name(target.name+'.oficial.json')
         old=json.loads(meta.read_bytes()) if meta.exists() else {}
         valid=target.is_file()and target.stat().st_size==old.get('bytes')and sha(target)==old.get('sha256')
-        headers={'Accept-Encoding':'identity'}
+        headers={'Accept-Encoding':'identity',**(headers or {})}
         if valid and old.get('url')==url:
             if old.get('etag'):headers['If-None-Match']=old['etag']
             elif old.get('last_modified'):headers['If-Modified-Since']=old['last_modified']

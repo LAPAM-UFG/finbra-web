@@ -69,7 +69,7 @@ def fns(ctx):
     f.URLS.update(urls);f.ANOS=tuple(years)
     raw=ctx.fontes/'brutos/fns';raw.mkdir(parents=True,exist_ok=True)
     def get(year):
-        name=f.nome_arquivo(year);ref=ctx.obter_oficial(urls[year],'brutos/fns/'+name)
+        name=f.nome_arquivo(year);ref=ctx.obter_oficial(urls[year],'brutos/fns/'+name,headers={'User-Agent':f.UA})
         return year,{**ref,'arquivo':name,'url_final':urls[year]}
     with ThreadPoolExecutor(max_workers=3)as pool:refs=dict(pool.map(get,years))
     salvar_json(raw/'_fontes.json',{str(y):r for y,r in refs.items()})

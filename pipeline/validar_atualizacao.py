@@ -51,6 +51,10 @@ def gerar(base,publicado,trabalho,caches=(),novas_variaveis=()):
     trabalho.mkdir(parents=True,exist_ok=True)
     m=json.loads((base/'gold/manifesto.json').read_bytes());old=json.loads((publicado/'gold/manifesto.json').read_bytes())
     if m['base_ipca']!=old['base_ipca']:raise ValueError('base de preços mudou em atualização parcial')
+    gerencial=m['fontes'].get('siope',{}).get('indicadores_atualizados')
+    if gerencial:
+        if gerencial['sha256']!=sha(base/'gold/siope/indicadores.parquet'):raise ValueError('SIOPE Gerencial de outra edição')
+        if json.loads((base/'gold/siope/indicadores_fonte.json').read_bytes())!=gerencial:raise ValueError('Proveniência SIOPE divergente')
     downloads=json.loads((base/'gold/downloads/manifesto.json').read_bytes())
     if downloads['base_sha256']!=sha(base/'gold/manifesto.json'):raise ValueError('downloads de outra edição')
     old_dl=json.loads((publicado/'gold/downloads/manifesto.json').read_bytes())

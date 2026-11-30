@@ -243,8 +243,15 @@ def fonte_siope(con) -> dict:
     rem = GOLD_E / "remuneracao.parquet"
     meses = con.execute(f"SELECT DISTINCT ano * 100 + mes FROM '{rem.as_posix()}' ORDER BY 1").fetchall() if rem.exists() else []
     quando = datetime.fromtimestamp(arq.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
-    return {"siope": {"anos": anos, "remuneracao": [m[0] for m in meses], "processado_em": quando,
-                      "url": "https://www.fnde.gov.br/olinda-ide/servico/DADOS_ABERTOS_SIOPE/versao/v1/odata"}}
+    fonte = {"anos": anos, "remuneracao": [m[0] for m in meses], "processado_em": quando, "url": API}
+    provenance=GOLD_E/'indicadores_fonte.json'
+    if provenance.exists():
+        import hashlib
+        detail=json.loads(provenance.read_bytes())
+        if hashlib.sha256(arq.read_bytes()).hexdigest()==detail['sha256']:
+            fonte.update(url=detail['url'],url_odata=API,processado_em=detail['processado_em'],indicadores_atualizados=detail,
+                         tabelas_preservadas_processadas_em=detail['tabelas_preservadas_processadas_em'])
+    return {"siope": fonte}
 
 
 def atualizar_manifesto(con):

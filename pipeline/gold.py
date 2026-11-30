@@ -436,7 +436,9 @@ def fontes(con):
                  "exercicios": [r[0] for r in con.execute(
                      "SELECT DISTINCT exercicio FROM familias WHERE inss_fonte IS NOT NULL ORDER BY 1").fetchall()],
                  "processado_em": _quando(SILVER / "inss_municipios.parquet"),
-                 "url": "https://www.gov.br/previdencia/pt-br/assuntos/previdencia-social/emitidos-municipios-2023"},
+                 "url": "https://www.gov.br/previdencia/pt-br/assuntos/previdencia-social/emitidos-municipios-2023",
+                 "url_historico": "https://www.gov.br/previdencia/pt-br/assuntos/previdencia-social/estatisticas-municipais-2000-a-2022",
+                 "referencia": "Quantidade de benefícios emitidos em dezembro, por município do órgão pagador; não é contagem de pessoas residentes."},
         **fonte_populacao(con),
         **fonte_lrf(con),
         **fonte_trabalho(con),
