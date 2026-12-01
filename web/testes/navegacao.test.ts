@@ -1,8 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buscaEntreAreas, buscaIaLegada } from '../src/navegacao';
+import { buscaComparacaoMenu, buscaEntreAreas, buscaIaLegada, type Area } from '../src/navegacao';
+import { caminhoAtivoMenu, menuDoPainel } from '../src/menus_paineis';
 
 const params = (q: string) => Object.fromEntries(new URLSearchParams(q));
+const gruposMenu = (area: Area) => menuDoPainel(area, pt => pt);
+
+test('rankings internos destacam o atalho lateral em todas as áreas que o oferecem', () => {
+  const areas: Area[] = ['trabalho', 'saude', 'educacao', 'assistencia', 'saneamento', 'agropecuaria', 'mobilidade', 'seguranca', 'internet', 'energia', 'comex', 'clima'];
+  for (const area of areas) {
+    const raiz = area === 'saude' ? '/datasus' : '/' + area;
+    assert.equal(caminhoAtivoMenu(raiz + '/comparar', '?vista=ranking', gruposMenu(area)), raiz + '/rankings', area);
+    assert.equal(caminhoAtivoMenu(raiz + '/comparar', '?vista=evolucao', gruposMenu(area)), raiz + '/comparar', area);
+  }
+  assert.equal(caminhoAtivoMenu('/comparar', '?vista=ranking', gruposMenu('financas')), '/rankings');
+  assert.equal(caminhoAtivoMenu('/munic/comparar', '?vista=ranking', gruposMenu('munic')), '/munic/comparar');
+});
+
+test('o menu sai do ranking sem apagar território, período, indicador e filtros da fonte', () => {
+  const search = '?vista=ranking&uf=PR&cod=4101101&periodo=2024&comparar_com=2023&indicador=taxa&base=historico&rede=publica';
+  const q = params(buscaComparacaoMenu(search, 'educacao'));
+  assert.deepEqual(q, { uf: 'PR', cod: '4101101', periodo: '2024', comparar_com: '2023', indicador: 'taxa', base: 'historico', rede: 'publica' });
+  assert.deepEqual(params(buscaComparacaoMenu('?ente=53&ano=2024&ind=taxa&vista=ranking', 'saude')), { ente: '53', cod: '5300108', ano: '2024', ind: 'taxa', indicador: 'taxa', ano_origem: '2024' });
+  assert.ok(!('indicador' in params(buscaComparacaoMenu('?ind=taxa&vista=ranking', 'financas'))));
+});
 
 test('município acompanha a troca entre Clima, Saúde, Trabalho e Finanças', () => {
   const clima = '?uf=GO&cod=5208707&ano=2024&variavel=temperatura';

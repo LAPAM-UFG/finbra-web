@@ -127,3 +127,12 @@ export function menuDoPainel(area: Area, t: Traduzir): GrupoMenu[] {
 export function nomePaginaMenu(grupo: string, rotulo: string): string {
   return ['Visão geral', 'Evolução', 'Overview', 'Trends'].includes(rotulo) ? `${grupo}: ${rotulo}` : rotulo;
 }
+
+/** Rankings abertos dentro da comparação mantêm o mesmo destaque do atalho lateral. */
+export function caminhoAtivoMenu(caminho: string, search: string, grupos: GrupoMenu[]): string {
+  if(caminho.endsWith('/comparar')&&new URLSearchParams(search).get('vista')==='ranking'){
+    const ranking=caminho.replace(/\/comparar$/, '/rankings');
+    if(grupos.some(([,paginas])=>paginas.some(([p])=>p===ranking)))return ranking;
+  }
+  return caminho;
+}

@@ -7,6 +7,16 @@ const query = (p: URLSearchParams) => { const s = p.toString(); return s ? `?${s
 
 const queryCanonica=(p:URLSearchParams)=>{if(!p.has('cod')&&p.has('ente'))p.set('cod',p.get('ente')!);p.delete('ente');return query(p);};
 
+/** O atalho de comparação abre a evolução, preservando lugar, período e indicador. */
+export function buscaComparacaoMenu(search: string, area: Area): string {
+  const p=new URLSearchParams(search);
+  p.delete('vista');
+  if(!p.has('cod')&&p.get('ente'))p.set('cod',p.get('ente')==='53'?'5300108':p.get('ente')!);
+  if(!p.has('indicador')&&p.get('ind')&&area!=='financas')p.set('indicador',p.get('ind')!);
+  if(p.has('ano')&&!p.has('periodo')&&!p.has('mes'))p.set('ano_origem',p.get('ano')!);
+  return query(p);
+}
+
 /**
  * O lugar acompanha a troca de área, traduzindo cod (Clima/MUNIC) e ente (demais painéis).
  * Ano de edição da MUNIC/ESTADIC não é exercício nem ano de observação: só vale nessa área.

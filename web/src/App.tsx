@@ -8,11 +8,11 @@ import { buscaClima } from './clima_comum';
 import { contextoMunic, edicoesCuradas, type Destino } from './munic_painel';
 import { CURADORIA } from './munic_curadoria';
 import { PARAMS_TRABALHO } from './trabalho_comum';
-import { buscaEntreAreas, buscaIaLegada, buscaParaDownloads, type Area } from './navegacao';
+import { buscaComparacaoMenu, buscaEntreAreas, buscaIaLegada, buscaParaDownloads, type Area } from './navegacao';
 import { rotaConhecida, ALIASES, TITULOS } from '../../shared/rotas_site.mjs';
 import { PaginaNaoEncontrada } from './components/PaginaNaoEncontrada';
 import { MenuPainel } from './components/MenuPainel';
-import { menuDoPainel } from './menus_paineis';
+import { caminhoAtivoMenu, menuDoPainel } from './menus_paineis';
 // Pausa temporária: reativar junto de IA_HABILITADA em worker/wrangler.jsonc.
 const IA_HABILITADA = false;
 const Comex = pagina(() => import('./pages/Comex').then(m => ({default:m.Comex})));
@@ -207,10 +207,7 @@ export function App() {
   if (area === 'saneamento' && atuais.get('ind')) filtrosSaneamento.set('ind', atuais.get('ind')!);
   const linkPagina = (para: string) => {
     if (para.endsWith('/comparar')) {
-      const p = new URLSearchParams(search); if (!p.has('cod') && p.get('ente')) p.set('cod', p.get('ente') === '53' ? '5300108' : p.get('ente')!);
-      if (!p.has('indicador') && p.get('ind') && area !== 'financas') p.set('indicador', p.get('ind')!);
-      if (p.has('ano') && !p.has('periodo') && !p.has('mes')) p.set('ano_origem', p.get('ano')!);
-      return { pathname: para, search: '?' + p.toString() };
+      return { pathname: para, search: buscaComparacaoMenu(search,area) };
     }
     if (para.endsWith('/mapa') && area !== 'ia' && area !== 'downloads') {
       const p = new URLSearchParams(buscaEntreAreas(search, area, area));
@@ -290,7 +287,7 @@ export function App() {
       <div className={`casca${area === 'ia' ? ' casca-ia' : area === 'raiox' ? ' casca-raiox' : ''}`}>
         {area !== 'raiox' && (area === 'ia' ? <nav className="menu menu-ia" aria-label={t('Histórico de conversas', 'Chat history')}>
           {IA_HABILITADA && <Suspense fallback={null}><HistoricoIa /></Suspense>}
-        </nav> : <MenuPainel key={area} nome={areas.find(a => a.id === area)!.nome} grupos={gruposMenu} caminho={caminhoMenu} linkPagina={linkPagina} />)}
+        </nav> : <MenuPainel key={area} nome={areas.find(a => a.id === area)!.nome} grupos={gruposMenu} caminho={caminhoAtivoMenu(caminhoMenu,search,gruposMenu)} linkPagina={linkPagina} />)}
         {/* a chave refaz as páginas ao trocar o idioma: gráficos e textos memorizados são recalculados */}
         <main key={idioma} id="conteudo" tabIndex={-1}>
           {!['ia', 'downloads', 'raiox'].includes(area) && /^\/(receitas|despesas|despesas-orcamentarias|socioeconomico|trabalho|datasus|educacao|saneamento|assistencia|munic|clima|rankings|comex|energia|internet|seguranca|mobilidade|agropecuaria)\/?$/.test(pathname) && <aside className="atalho-comparacoes"><Link to={linkPagina(`${({ financas: '', trabalho: '/trabalho', saude: '/datasus', educacao: '/educacao', munic: '/munic', clima: '/clima', assistencia: '/assistencia', saneamento: '/saneamento', agropecuaria: '/agropecuaria', comex: '/comex', energia: '/energia', internet: '/internet', seguranca: '/seguranca', mobilidade: '/mobilidade', ia: '', downloads: '', raiox: '' })[area]}/comparar`)}>{t('Comparar com regiões e acompanhar no tempo →', 'Compare with regions and track changes over time →')}</Link><span>{t('Taxas, proporções e valores por habitante; totais nas tabelas originais.', 'Rates, shares and values per inhabitant; totals in the original tables.')}</span></aside>}

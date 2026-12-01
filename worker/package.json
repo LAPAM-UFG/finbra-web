@@ -8,7 +8,7 @@
     "test:dados": "node --test testes/dados.test.js"
   },
   "devDependencies": {
-    "wrangler": "4.151.3"
+    "wrangler": "4.169.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.133.0"

@@ -6,7 +6,7 @@ import { TabelaSerie } from '../components/TabelaSerie';
 import { BarraFiltros, useDados } from '../contexto';
 import { div, numero, pct, reais, reaisCurto, reaisExato } from '../format';
 import { num, razao, useIndicadores } from '../hooks';
-import { t } from '../idioma';
+import { t, useIdioma } from '../idioma';
 
 const CAMPOS = [
   'pib', 'receita_bruta', 'receita_impostos_taxas', 'vab_agropecuaria', 'vab_industria', 'vab_servicos',
@@ -25,6 +25,7 @@ const programaDoAno = (ano: number) =>
           : t('Novo Bolsa Família', 'New Bolsa Família');
 
 export function Socioeconomico() {
+  const idioma = useIdioma();
   const { meta } = useDados();
   const anosInss = (meta.fontes.inss as { exercicios?: number[] } | undefined)?.exercicios ?? [];
   const { alvo, comp, f } = useIndicadores(CAMPOS, { pares: ['receita_bruta/pib', 'receita_impostos_taxas/pib'] });
@@ -34,7 +35,8 @@ export function Socioeconomico() {
   const doAno = (d: Linha[], ano: number) => d.find((r) => r.exercicio === ano);
   const anosPib = s.filter((r) => r.pib !== null).map((r) => r.exercicio as number);
   const anosSetor = s.filter((r) => r.vab_servicos !== null).map((r) => r.exercicio as number);
-  const anosFamilias = s.filter((r) => r.bolsa_familia_valor !== null || r.inss_beneficios !== null).map((r) => r.exercicio as number);
+  const anosBolsa = s.filter((r) => r.bolsa_familia_valor != null || r.bolsa_familia_familias != null).map((r) => r.exercicio as number);
+  const anosFamilias = s.filter((r) => r.bolsa_familia_valor != null || r.bolsa_familia_familias != null || r.inss_beneficios != null || r.inss_aposentadorias != null).map((r) => r.exercicio as number);
   const ultimoPib = anosPib.at(-1);
   useEffect(()=>{if(f.semAnoUrl&&ultimoPib)f.definir({ano:ultimoPib});},[f.semAnoUrl,ultimoPib]);
   const anoPib = modo === 'ultimo' && ultimoPib ? ultimoPib : f.ano;
@@ -52,9 +54,9 @@ export function Socioeconomico() {
     ...(f.rotuloComparador && c.length ? [{ nome: f.rotuloComparador, valores: anos.map((ano) => fn(doAno(c, ano))) }] : []),
   ];
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const opcaoPib = useMemo(() => linhas(anos, serie(pibPc), reaisCurto), [alvo.dados, comp.dados]);
+  const opcaoPib = useMemo(() => linhas(anos, serie(pibPc), reaisCurto), [alvo.dados, comp.dados, idioma, f.rotulo, f.rotuloComparador]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const opcaoCarga = useMemo(() => linhas(anos, serie(receitaPib), (v) => pct(v, 0)), [alvo.dados, comp.dados]);
+  const opcaoCarga = useMemo(() => linhas(anos, serie(receitaPib), (v) => pct(v, 0)), [alvo.dados, comp.dados, idioma, f.rotulo, f.rotuloComparador]);
   const setores: [string, string][] = [
     [t('Agropecuária', 'Agriculture'), 'vab_agropecuaria'], [t('Indústria', 'Industry'), 'vab_industria'],
     [t('Serviços', 'Services'), 'vab_servicos'], [t('Administração pública', 'Public administration'), 'vab_adm_publica'],
@@ -62,15 +64,19 @@ export function Socioeconomico() {
   const opcaoVab = useMemo(
     () => barras(setores.map(([n]) => n), setores.map(([, k]) => num(comVab?.[k])), reaisCurto),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [alvo.dados, anoSetor],
+    [alvo.dados, anoSetor, idioma],
   );
   const indisponivel = t(`indisponível em ${anoPib}`, `unavailable in ${anoPib}`);
-
-  return (
-    <>
+  const cabecalho = <>
       <h1 className="titulo-pagina">{t('Contexto socioeconômico', 'Socioeconomic context')}</h1>
       <p className="subtitulo">{f.rotulo} · {t('PIB municipal (IBGE), Bolsa Família (Portal da Transparência) e INSS (Ministério da Previdência)', 'Municipal GDP (IBGE), Bolsa Família (Transparency Portal) and INSS (Ministry of Social Security)')}</p>
       <BarraFiltros />
+    </>;
+  if (alvo.carregando || alvo.erro) return <>{cabecalho}<Estado carregando={alvo.carregando} erro={alvo.erro} tentarNovamente={alvo.recarregar} /></>;
+
+  return (
+    <>
+      {cabecalho}
       <p className="nota-base">{t('O IBGE não publicou a abertura setorial do VAB municipal para 2022–2023, durante a reformulação das Contas Nacionais. O PIB total permanece disponível; a série setorial termina em 2021.','IBGE did not publish the municipal sector breakdown of GVA for 2022–2023 during the National Accounts reform. Total GDP is available; sector series end in 2021.')} <a href="https://www.ibge.gov.br/estatisticas/economicas/contas-nacionais/9088-produto-interno-bruto-dos-municipios.html" target="_blank" rel="noreferrer">IBGE</a></p>
       <div className="filtros">
         <div className="campo">
@@ -83,8 +89,8 @@ export function Socioeconomico() {
       </div>
       <p className="aviso">
         {t(
-          `Disponibilidade: PIB municipal do IBGE ${anosPib[0] ?? '–'}–${ultimoPib ?? '–'}; detalhamento por setor até ${anosSetor.at(-1) ?? '–'}; Bolsa Família ${anosFamilias[0] ?? '–'}–${anosFamilias.at(-1) ?? '–'}; INSS ${anosInss.join(', ') || '–'}. Para os estados, só há dados fiscais; o DF recebe os pagamentos registrados em Brasília. Cada razão usa receita e PIB do mesmo ano.`,
-          `Availability: IBGE municipal GDP ${anosPib[0] ?? '–'}–${ultimoPib ?? '–'}; sector breakdown through ${anosSetor.at(-1) ?? '–'}; Bolsa Família ${anosFamilias[0] ?? '–'}–${anosFamilias.at(-1) ?? '–'}; INSS ${anosInss.join(', ') || '–'}. For states, only fiscal data are available; the DF receives the payments recorded in Brasília. Each ratio uses revenue and GDP from the same year.`,
+          `Disponibilidade: PIB municipal do IBGE ${anosPib[0] ?? '–'}–${ultimoPib ?? '–'}; detalhamento por setor até ${anosSetor.at(-1) ?? '–'}; Bolsa Família ${anosBolsa[0] ?? '–'}–${anosBolsa.at(-1) ?? '–'}; INSS ${anosInss.join(', ') || '–'}. Para os estados, só há dados fiscais; o DF recebe os pagamentos registrados em Brasília. Cada razão usa receita e PIB do mesmo ano.`,
+          `Availability: IBGE municipal GDP ${anosPib[0] ?? '–'}–${ultimoPib ?? '–'}; sector breakdown through ${anosSetor.at(-1) ?? '–'}; Bolsa Família ${anosBolsa[0] ?? '–'}–${anosBolsa.at(-1) ?? '–'}; INSS ${anosInss.join(', ') || '–'}. For states, only fiscal data are available; the DF receives the payments recorded in Brasília. Each ratio uses revenue and GDP from the same year.`,
         )}
       </p>
       {!temPib && !alvo.carregando && (
@@ -106,7 +112,6 @@ export function Socioeconomico() {
           valor={temPib ? pct(impostosPib(a), 2) : indisponivel}
           nota={t('arrecadação própria: conta 1.1 da receita corrente', 'own revenue: current revenue account 1.1')} />
       </div>
-      <Estado carregando={alvo.carregando} erro={alvo.erro} tentarNovamente={alvo.recarregar} />
       {anosPib.length > 0 && (
         <>
           <h3 className="secao">{t(`Série completa: ${anos[0]}–${anos.at(-1)}`, `Full series: ${anos[0]}–${anos.at(-1)}`)}</h3>
