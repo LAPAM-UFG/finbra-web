@@ -15,6 +15,21 @@ from automacao_saude import mesclar
 from automacao_temas import guardar,ler,fatos
 
 
+def mesclar_aps(publicado: Path, coleta: Path):
+    from automacao_derivados import perdas
+
+    # A coleta substitui anos completos. O recorte preservado pode conter registros
+    # históricos repetidos, que seguem intactos até a revisão da competência.
+    anterior = coleta.with_name('aps_anos_publicados_em_revisao.parquet')
+    with duckdb.connect() as con:
+        con.read_parquet(str(publicado)).create_view('aps_publicado')
+        con.read_parquet(str(coleta)).create_view('aps_coletado')
+        con.sql('SELECT * FROM aps_publicado WHERE ano IN (SELECT DISTINCT ano FROM aps_coletado)').write_parquet(str(anterior))
+
+    perdas(anterior, coleta, ['serie', 'ano', 'mes', 'municipio'])
+    mesclar(publicado, coleta)
+
+
 def aps(ctx):
     import aps as f
     import saude as s
@@ -43,7 +58,7 @@ def aps(ctx):
         out=ctx.raiz/'processado';out.mkdir();c=duckdb.connect()
         try:s.atencao_primaria(c,ctx.fontes,out)
         finally:c.close()
-        mesclar(ctx.base/'gold/saude/aps_cobertura.parquet',out/'aps_cobertura.parquet')
+        mesclar_aps(ctx.base/'gold/saude/aps_cobertura.parquet',out/'aps_cobertura.parquet')
         ctx.executar('automacao_saude.py','recompor','--base',ctx.base,'--fontes','aps',data_dir=ctx.base)
     guardar(ctx,[r['arquivo']for r in refs]);return changed
 

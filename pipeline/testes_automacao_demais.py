@@ -179,6 +179,33 @@ class Automacao(unittest.TestCase):
             self.assertEqual(anual, (80.5, 3.0, 5.0, None))
             self.assertTrue((raiz / 'aps_cobertura.parquet').is_file())
 
+    def test_aps_valida_os_anos_revisados_e_preserva_os_registros_do_ano_em_curso(self):
+        from automacao_saude_outros import mesclar_aps
+
+        with tempfile.TemporaryDirectory() as pasta:
+            publicado = Path(pasta) / 'publicado.parquet'
+            coleta = Path(pasta) / 'coleta.parquet'
+            original = pd.DataFrame(dict(serie=['acs'] * 4, ano=[2025, 2025, 2026, 2026],
+                                         mes=[12, 12, 2, 2], municipio=[1, 2, 1, 1], cobertura=[67., 71., 68., 69.]))
+            revisao = original.iloc[:2].copy()
+            revisao.loc[0, 'cobertura'] = 70.
+            original.to_parquet(publicado, index=False)
+            sha_publicado = hashlib.sha256(publicado.read_bytes()).hexdigest()
+
+            pd.concat([revisao, revisao.iloc[:1]], ignore_index=True).to_parquet(coleta, index=False)
+            with self.assertRaisesRegex(ValueError, 'Chaves duplicadas'):
+                mesclar_aps(publicado, coleta)
+            revisao.iloc[:1].to_parquet(coleta, index=False)
+            with self.assertRaisesRegex(ValueError, 'perderam valores publicados'):
+                mesclar_aps(publicado, coleta)
+            self.assertEqual(hashlib.sha256(publicado.read_bytes()).hexdigest(), sha_publicado)
+
+            revisao.to_parquet(coleta, index=False)
+            mesclar_aps(publicado, coleta)
+            resultado = pd.read_parquet(publicado).sort_values(['ano', 'municipio', 'cobertura']).reset_index(drop=True)
+            esperado = pd.concat([revisao, original.iloc[2:]], ignore_index=True)
+            pd.testing.assert_frame_equal(resultado, esperado)
+
     def test_scm_aceita_arquivos_anuais_e_bienais_sem_perder_o_historico(self):
         from zipfile import ZipFile
         from internet_fontes import arquivos_scm

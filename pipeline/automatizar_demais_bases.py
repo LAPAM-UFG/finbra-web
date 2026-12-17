@@ -87,8 +87,9 @@ def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=()):
             if target.is_file()and sha(p)!=sha(target):
                 names=pq.read_schema(p).names
                 keys=[k for k in ['ano','municipio','serie','mes','subgrupo','imunobiologico','nivel','grupo','destino','cod_ibge']if k in names]
-                # Alguns componentes possuem chaves compostas próprias, validadas pelo ETL.
-                if keys and p.name not in ['vacinacao_catalogo.parquet','fns_composicao.parquet','vacinacao_territorios.parquet','vacinacao.parquet']:perdas(p,target,keys)
+                # A APS valida as chaves e as perdas antes de substituir os anos coletados.
+                # Os demais componentes listados têm chaves verificadas pelos seus ETLs.
+                if keys and p.name not in ['aps_cobertura.parquet','vacinacao_catalogo.parquet','fns_composicao.parquet','vacinacao_territorios.parquet','vacinacao.parquet']:perdas(p,target,keys)
         from validar_atualizacao import gerar as validar
         report['cobertura']=cobertura_downloads(base,out,snap,root/'cobertura_downloads',contexts)
         # Reusa as entradas já fixadas pelos geradores. O Snapshot confere cada
