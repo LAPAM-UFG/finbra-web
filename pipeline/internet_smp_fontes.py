@@ -177,6 +177,7 @@ def ampliar_fixa(fixa,saida):
  extra=db.execute('SELECT periodo,uf,cod_ibge,'+','.join(sums)+' FROM(SELECT *, '+tec+' tec FROM fatos)GROUP BY 1,2,3').fetchdf();db.close()
  base=pd.read_parquet(fixa/'municipio_mensal.parquet');merged=base.merge(extra,on=['periodo','uf','cod_ibge'],how='left',validate='one_to_one');assert len(base)==len(merged)
  for col in base:pd.testing.assert_series_equal(base[col].reset_index(drop=True),merged[col].reset_index(drop=True),check_names=False,check_dtype=False,check_exact=True)
+ saida.mkdir(parents=True,exist_ok=True)
  merged.to_parquet(saida/'municipio_mensal.parquet',index=False,compression='zstd');shutil.copy2(fixa/'mercado_referencias.parquet',saida/'mercado_referencias.parquet')
  meta['base_normalizada_sha256']=sha(fixa/'anatel_normalizado.json');meta['agregados']['municipio_mensal']['sha256']=sha(saida/'municipio_mensal.parquet');meta['ampliacao']='Tecnologias FTTH/FTTB/HFC/xDSL/Ethernet e limiares de 300/500 Mbps, sobre a mesma edição SCM.'
  salvar(saida/'anatel_normalizado.json',meta);print(json.dumps(dict(fixa_preservada=True,linhas=len(merged))),flush=True)

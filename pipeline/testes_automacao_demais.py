@@ -224,12 +224,14 @@ class Automacao(unittest.TestCase):
                 selecionados = [m.filename for m in arquivos_scm(arquivo)]
                 self.assertEqual(selecionados, [nome + p + '_Colunas.csv' for p in periodos[:-1]] + [nome + '2026.csv'])
 
-    def test_scm_grava_a_auditoria_depois_de_normalizar_os_arquivos(self):
+    def test_scm_grava_auditoria_e_amplia_a_serie_em_pasta_nova(self):
         from zipfile import ZipFile
         from internet_fontes import normalizar
+        from internet_smp_fontes import ampliar_fixa
 
         with tempfile.TemporaryDirectory() as pasta:
-            raiz = Path(pasta)
+            raiz = Path(pasta) / 'fonte'
+            raiz.mkdir()
             zip_fonte = raiz / 'banda_larga.zip'
             nome = 'Acessos_Banda_Larga_Fixa_'
             meses = [(ano, mes) for ano in (2013, 2014) for mes in range(1, 13)]
@@ -255,6 +257,12 @@ class Automacao(unittest.TestCase):
             self.assertEqual(auditoria['referencias'], {'2013': 201312, '2014': 201412, '2015': 201501})
             self.assertEqual(auditoria['totais']['201501'], 13)
             self.assertTrue((raiz / 'municipio_mensal.parquet').is_file())
+            ampliada = Path(pasta) / 'ampliada'
+            ampliar_fixa(raiz, ampliada)
+            dados = pd.read_parquet(ampliada / 'municipio_mensal.parquet')
+            self.assertEqual(len(dados), 25)
+            self.assertIn('int_tec_ftth', dados.columns)
+            self.assertTrue((ampliada / 'anatel_normalizado.json').is_file())
 
     def test_leitura_access_portavel_preserva_dados_e_log_da_senatran(self):
         from types import SimpleNamespace
