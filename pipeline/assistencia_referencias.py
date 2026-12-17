@@ -67,16 +67,28 @@ def carregar(fontes):
     return root, m, legado, refs, prov
 
 
-def componentes(fontes, m, refs, legado):
-    terras = pq.read_table(fontes / refs['territorios']['caminho']).to_pylist()
-    cadastro = {t['grupo']:t for t in terras}
-    municipal = {int(t['cod_ibge']):t for t in terras if t['nivel'] == 'M'}
+def carregar_populacao(fontes, municipios, ano_fixado=None):
     pop = pq.read_table(fontes / 'silver/ibge_populacao.parquet').to_pandas()
     if 'ano' not in pop: pop = pop.rename(columns={'exercicio':'ano'})
     assert not pop.duplicated(['cod_ibge','ano']).any()
     populacao = {(str(int(r.cod_ibge)),int(r.ano)):float(r.populacao) for r in pop.itertuples() if pd.notna(r.populacao) and r.populacao > 0}
-    for row in json.loads((fontes / 'ibge_populacao_2026.json').read_bytes())[1:]:
-        populacao[str(int(row['D1C'])),int(row['D3C'])] = int(row['V'])
+    if ano_fixado is None:
+        for row in json.loads((fontes / 'ibge_populacao_2026.json').read_bytes())[1:]:
+            populacao[str(int(row['D1C'])),int(row['D3C'])] = int(row['V'])
+    else:
+        estimativa = pop.loc[pop['ano'].eq(ano_fixado) & pop['cod_ibge'].isin(municipios)]
+        valores = estimativa['populacao'].to_numpy(dtype=float, na_value=np.nan)
+        if (set(estimativa['cod_ibge']) != set(municipios) or not estimativa['tabela'].astype(str).eq('6579').all()
+                or not (np.isfinite(valores) & (valores > 0)).all()):
+            raise ValueError(f'Estimativa municipal do IBGE incompleta ou divergente na edição de {ano_fixado}')
+    return populacao
+
+
+def componentes(fontes, m, refs, legado, ano_populacao_fixado=None):
+    terras = pq.read_table(fontes / refs['territorios']['caminho']).to_pylist()
+    cadastro = {t['grupo']:t for t in terras}
+    municipal = {int(t['cod_ibge']):t for t in terras if t['nivel'] == 'M'}
+    populacao = carregar_populacao(fontes, municipal, ano_populacao_fixado)
     anos_pop = {ano for _,ano in populacao}
     base_pop = {a:a if a in anos_pop else 2022 if a == 2023 else None for a in legado['anos']}
     rais = pq.read_table(fontes / 'gold/trabalho/municipios.parquet', columns=['cod_ibge','ano','massa_dez','n_rem_dez','empregos']).to_pandas()
@@ -99,12 +111,12 @@ def componentes(fontes, m, refs, legado):
     return cadastro, municipal, populacao, base_pop, rlookup
 
 
-def gerar(fontes, saida):
+def gerar(fontes, saida, *, ano_populacao_fixado=None):
     fontes = Path(fontes).resolve()
     saida = destino_isolado(Path(saida), fontes)
     assert not saida.exists() or not any(saida.iterdir()), 'Use candidato novo/vazio'
     root, global_m, legado, refs, prov = carregar(fontes)
-    cadastro, municipal, pop, base_pop, rais = componentes(root, global_m, refs, legado)
+    cadastro, municipal, pop, base_pop, rais = componentes(root, global_m, refs, legado, ano_populacao_fixado)
     antigo = pq.read_table(root / legado['parquet']['caminho']).to_pandas()
     assert not antigo.duplicated(['cod_ibge','ano']).any()
     # Conferência independente do acumulado: somente 12 competências válidas.

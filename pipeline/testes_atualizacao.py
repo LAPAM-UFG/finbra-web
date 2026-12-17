@@ -194,6 +194,26 @@ class Atualizacao(unittest.TestCase):
             f=Fontes(root/'revisao',[root/'base'],overlay=root/'base');f.parquet_publicado('gold/munic/painel_respostas.parquet')
             self.assertEqual(f.refs['gold/munic/painel_respostas.parquet']['etag'],'"'+hashlib.md5(b'candidato').hexdigest()+'"')
 
+    def test_referencia_assistencia_reutiliza_a_estimativa_ibge_da_edicao(self):
+        from assistencia_referencias import carregar_populacao
+
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            arquivo = raiz / 'silver/ibge_populacao.parquet'
+            arquivo.parent.mkdir()
+            pop = pd.DataFrame(dict(cod_ibge=[5208707, 5201108, 5208707], ano=[2026, 2026, 2022],
+                                    populacao=[150, 80, 140], tabela=['6579', '6579', '4709']))
+            pop.to_parquet(arquivo, index=False)
+            grupos = {5208707, 5201108}
+            fixada = carregar_populacao(raiz, grupos, ano_fixado=2026)
+            self.assertEqual(fixada, {('5208707', 2026): 150, ('5201108', 2026): 80, ('5208707', 2022): 140})
+
+            (raiz / 'ibge_populacao_2026.json').write_text(json.dumps([
+                {}, {'D1C': '5208707', 'D3C': '2026', 'V': '155'}]), encoding='utf-8')
+            self.assertEqual(carregar_populacao(raiz, grupos)['5208707', 2026], 155)
+            with self.assertRaisesRegex(ValueError, 'Estimativa municipal do IBGE incompleta'):
+                carregar_populacao(raiz, grupos, ano_fixado=2022)
+
     def test_curadoria_liga_tema_renomeado_sem_duplicar_par(self):
         rows=[dict(pesquisa='munic',ano=y,var='P',tipo='categorica',aba=aba,tema=aba,rotulo='Plano diretor')for y,aba in [(2021,'Planejamento'),(2025,'Plano Diretor')]]
         curated=[dict(id='m_plano',pesquisa='munic',fontes=[{k:r[k]for k in ['ano','var','aba','tema','rotulo']}for r in rows])]

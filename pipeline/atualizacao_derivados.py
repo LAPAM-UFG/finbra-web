@@ -42,7 +42,6 @@ def reconciliar_geografia(novo,anterior,writer,resolver):
 
 def assistencia_anuais(base,trabalho,snap):
     """Recalcula a cobertura anual e as três referências com os pagamentos novos."""
-    import requests
     from assistencia_economia import gerar as economia
     from assistencia_referencias import gerar as referencias_anuais
     base=Path(base).resolve();trabalho=destino_isolado(Path(trabalho),base)
@@ -56,11 +55,9 @@ def assistencia_anuais(base,trabalho,snap):
     key='gold/assistencia/economia_manifesto.json';target=fontes/key;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(base/key,target)
     resolver.fixar_referencias(json.loads(target.read_bytes()),True)
     year=max(m['fontes']['ibge_populacao']['anos'])
-    response=requests.get(f'https://apisidra.ibge.gov.br/values/t/6579/n6/all/v/9324/p/{year}',timeout=(20,120));response.raise_for_status()
-    response.json();(fontes/'ibge_populacao_2026.json').write_bytes(response.content)
     prov={p.relative_to(fontes).as_posix():dict(bytes=p.stat().st_size,sha256=sha(p)) for p in fontes.rglob('*') if p.is_file()}
     (fontes/'proveniencia.json').write_text(json.dumps(dict(adquirido_em=datetime.now(timezone.utc).isoformat(),arquivos=prov)),encoding='utf-8')
-    result=referencias_anuais(fontes,trabalho/'referencias');instalar_overlay(trabalho/'referencias',base)
+    result=referencias_anuais(fontes,trabalho/'referencias',ano_populacao_fixado=year);instalar_overlay(trabalho/'referencias',base)
     return dict(ok=True,anos=result['anos'],populacao_referencia=year)
 
 
