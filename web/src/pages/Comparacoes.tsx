@@ -347,6 +347,7 @@ function Conteudo({
         .filter((k) => refs.includes(k))
     : refs;
   const grupos = [grupo, ...escolhidos];
+  const notaDemografica = notaCenso(i);
   const series = useSocial(
     `series:${area}:${m.rede}:${m.indices.referencias?.sha256}:${grupos.join(",")}`,
     async () =>
@@ -646,7 +647,17 @@ function Conteudo({
       </section>
       <section className="cartao">
         <h3>{nome(i)}</h3>
-        {area === 'seguranca' ? <details><summary>{t('Entenda o indicador e a cobertura','Understand the indicator and coverage')}</summary><p>{textoComparacao(i, 'descricao')}</p></details> : <p>{textoComparacao(i, "descricao")}{notaCenso(i)&&<span className="cp-aviso" role="note">{notaCenso(i)}</span>}</p>}
+        {area === "seguranca" ? (
+          <details>
+            <summary>{t("Entenda o indicador e a cobertura", "Understand the indicator and coverage")}</summary>
+            <p>{textoComparacao(i, "descricao")}</p>
+          </details>
+        ) : (
+          <>
+            <p>{textoComparacao(i, "descricao")}</p>
+            {notaDemografica && <p className="cp-aviso" role="note">{notaDemografica}</p>}
+          </>
+        )}
         <p className="cp-nota">
           <strong>{textoComparacao(i, "unidade")}</strong>
           {i.base_ipca
@@ -718,21 +729,30 @@ function Conteudo({
             </p>
           )}
         {["saude", "educacao", "financas"].includes(area) && (
-          <div className="cp-checkboxes">
-            <label>
-              <input
-                type="checkbox"
-                checked={ressalvas}
-                onChange={(e) =>
-                  mudar({ ressalvas: e.target.checked ? "1" : null })
-                }
-              />
+          <>
+            <div className="cp-checkboxes">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ressalvas}
+                  aria-describedby="cp-ressalvas-nota"
+                  onChange={(e) =>
+                    mudar({ ressalvas: e.target.checked ? "1" : null })
+                  }
+                />
+                {t(
+                  "Incluir resultados com ressalva de qualidade nas comparações",
+                  "Include results flagged for data quality in comparisons",
+                )}
+              </label>
+            </div>
+            <p className="cp-nota" id="cp-ressalvas-nota">
               {t(
-                "Incluir resultados com ressalva de qualidade nas comparações",
-                "Include results flagged for data quality in comparisons",
+                "A inclusão pode alterar os valores e a cobertura dos períodos com dados sinalizados no recorte.",
+                "Including flagged data can change a period’s values and coverage in the selected territories.",
               )}
-            </label>
-          </div>
+            </p>
+          </>
         )}
         {i.notas_anos?.[String(fim)] && (
           <p className="cp-aviso">
@@ -782,11 +802,7 @@ function Conteudo({
               {periodoComparacao(fim)} →{" "}
               {i.anos_base_demografica[String(fim)] ??
                 t("indisponível", "unavailable")}
-              .{" "}
-              {t(
-                "Em 2023, usa-se o Censo de 2022, explicitamente. Famílias por 1.000 pessoas não é percentual de famílias atendidas.",
-                "For 2023, the 2022 Census is used explicitly. Families per 1,000 people is not the percentage of families served.",
-              )}
+              .
             </p>
           )}
           <p className="cp-nota">

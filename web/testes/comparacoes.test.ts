@@ -4,6 +4,7 @@ import {
   condicaoComparacao,
   efetivoComparacao,
   formatoComparacao,
+  notaCenso,
   ranquearComparacao,
   referenciasComparacao,
   serieEfetivaComparacao,
@@ -128,6 +129,19 @@ const i = {
   unidade: "%",
   unidade_en: "%",
 } as DefComparacao;
+
+test("o aviso demográfico explica a troca da base comprovada pela série", () => {
+  const iptu = {
+    ...i,
+    id: "fin_iptu",
+    normalizacao: "Valor dividido pela população residente de referência do IBGE.",
+    anos_base_demografica: { "2023": 2022, "2024": 2024 },
+  };
+  assert.match(notaCenso(iptu), /2023.*Censo de 2022/);
+  assert.match(notaCenso(iptu), /2024.*estimativa do IBGE/);
+  assert.doesNotMatch(notaCenso({ ...iptu, anos_base_demografica: undefined }), /2023|2024/);
+});
+
 const linha = (
   cod: number,
   v: number | null,

@@ -238,8 +238,19 @@ export function rupturaComparacao(
 export function usaPopulacaoIbge(i:DefComparacao) {
   return i.id==='rx_populacao'||i.id==='rx_pib_hab'||i.id==='fin_pib_per_capita'||/popula(?:ção|tion).*IBGE|IBGE.*(?:popula|resident)/i.test(i.normalizacao+' '+i.normalizacao_en)||(i.metodo_referencia!=='mediana'&&/habitante|resident|inhabitant/i.test(i.unidade+' '+i.unidade_en)&&/IBGE|SVS/i.test(i.fonte_nome+' '+i.fontes.map(f=>f.nome).join(' ')));
 }
-export function notaCenso(i:DefComparacao) {
-  return usaPopulacaoIbge(i)?t('Quebra demográfica em 2022: as estimativas anteriores passam ao Censo 2022. A diferença não representa apenas crescimento ou queda da população e também afeta razões por habitante.','Demographic break in 2022: earlier estimates switch to the 2022 Census. The difference does not measure population change alone and also affects per-resident ratios.'):'';
+export function notaCenso(i: DefComparacao) {
+  if (!usaPopulacaoIbge(i)) return "";
+  const transicao = t(
+    "A base populacional passa das estimativas ao Censo de 2022. A mudança de base afeta os valores por habitante.",
+    "The population base switches from estimates to the 2022 Census. The change affects per-resident values.",
+  );
+  const base = i.anos_base_demografica;
+  if (base?.["2023"] !== 2022 || base["2024"] !== 2024) return transicao;
+  const referencia = t(
+    "Em 2023, a série ainda usa o Censo de 2022. Em 2024, volta a usar a estimativa do IBGE.",
+    "The series still uses the 2022 Census for 2023 and returns to the IBGE population estimate in 2024.",
+  );
+  return `${transicao} ${referencia}`;
 }
 /** Liga apenas observações existentes em anos vizinhos nas mudanças da RAIS. */
 export function pontePontilhadaRais(antes: number, depois: number, a: number | null, b: number | null): boolean {
