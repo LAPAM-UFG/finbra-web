@@ -593,9 +593,9 @@ def atencao_primaria(con, brutos: Path, saida: Path | None = None):
     mes = "TRY_CAST(CASE WHEN nuComp LIKE '%/%' THEN left(nuComp, 2) ELSE right(nuComp, 2) END AS INTEGER)"
     partes = []
     if (base / "ab").is_dir():
-        partes.append(f"""SELECT 'ab' AS serie, {ano} AS ano, {mes} AS mes, TRY_CAST(coMunicipioIbge AS INTEGER) AS municipio,
-               {num('pcCoberturaAb')} AS cobertura, {num('pcCoberturaSf')} AS cobertura_sf, {num('qtEsf')} AS equipes_esf,
-               NULL::DOUBLE AS equipes_eap, {num('qtPopulacao')} AS populacao, NULL::DOUBLE AS capacidade, NULL::DOUBLE AS agentes
+        partes.append(f"""SELECT 'ab', {ano}, {mes}, TRY_CAST(coMunicipioIbge AS INTEGER),
+               {num('pcCoberturaAb')}, {num('pcCoberturaSf')}, {num('qtEsf')},
+               NULL::DOUBLE, {num('qtPopulacao')}, NULL::DOUBLE, NULL::DOUBLE
                FROM {leitura('ab', ['nuComp', 'coMunicipioIbge', 'pcCoberturaAb', 'pcCoberturaSf', 'qtEsf', 'qtPopulacao'])}""")
     if (base / "aps").is_dir():
         partes.append(f"""SELECT 'aps', {ano}, {mes}, TRY_CAST(coMunicipioIbge AS INTEGER),
@@ -606,8 +606,14 @@ def atencao_primaria(con, brutos: Path, saida: Path | None = None):
         partes.append(f"""SELECT 'acs', {ano}, {mes}, TRY_CAST(coMunicipioIbge AS INTEGER),
                {num('pcCoberturaAcsAb')}, NULL::DOUBLE, NULL::DOUBLE, NULL::DOUBLE, {num('qtPopulacao')}, NULL::DOUBLE, {num('qtAcsAtivoAb')}
                FROM {leitura('acs', ['nuComp', 'coMunicipioIbge', 'pcCoberturaAcsAb', 'qtPopulacao', 'qtAcsAtivoAb'])}""")
-    con.execute("CREATE OR REPLACE TABLE aps_cobertura AS SELECT * FROM (" + " UNION ALL ".join(partes) +
-                ") WHERE municipio IS NOT NULL AND ano IS NOT NULL ORDER BY serie, ano, mes, municipio")
+    con.execute(f"""
+        CREATE OR REPLACE TABLE aps_cobertura AS
+        SELECT * FROM ({' UNION ALL '.join(partes)}) AS dados(
+            serie, ano, mes, municipio, cobertura, cobertura_sf, equipes_esf,
+            equipes_eap, populacao, capacidade, agentes)
+        WHERE municipio IS NOT NULL AND ano IS NOT NULL
+        ORDER BY serie, ano, mes, municipio
+    """)
     con.execute(f"COPY aps_cobertura TO '{saida / 'aps_cobertura.parquet'}' (FORMAT parquet, COMPRESSION zstd)")
     # valor de dezembro de cada ano (a cobertura de um ano é a do fim dele, como o CNES)
     con.execute("""

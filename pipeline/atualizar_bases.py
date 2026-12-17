@@ -71,6 +71,32 @@ def aplicar(base,out,source,keys):
     salvar_json(out/'gold/manifesto.json',manifest)
 
 
+def preparar_clima(base, root, ultimo_mes, *, permitir_adiamento):
+    year, month = divmod(ultimo_mes, 100)
+    desde = (year + 1) * 100 + 1 if month == 12 else ultimo_mes + 1
+    brutos = root / 'brutos/clima'
+    try:
+        fonte = clima_disponivel(ultimo_mes)
+        if fonte['ate'] <= ultimo_mes:
+            return None, fonte
+        malha = root / 'malha/BR_Municipios_2022.zip'
+        baixar('https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2022/Brasil/BR/BR_Municipios_2022.zip', malha)
+        baixar_clima(brutos, fonte['ate'], malha, desde)
+    except (requests.exceptions.SSLError, requests.exceptions.ProxyError):
+        raise
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError, requests.exceptions.RetryError) as erro:
+        if not permitir_adiamento:
+            raise
+        motivo = type(erro).__name__
+        print(f'::warning title=Coleta de clima adiada::Falha de conexão ({motivo}). Mantida a competência {ultimo_mes}.')
+        return None, dict(ate=ultimo_mes, adiado=True, motivo=motivo)
+
+    from clima_incremental import gerar
+    candidato = root / 'clima'
+    gerar(base, brutos, candidato, desde)
+    return candidato, fonte
+
+
 def ipca(base,saida):
     from externos import ipca as obter
     df=obter();old=__import__('pandas').read_parquet(base/'silver/ipca.parquet')
@@ -148,7 +174,7 @@ def derivados(publicado,base,snap,root,stata=None,rscript=None,areas=None):
 def executar(root,fontes,publicar=False,stata=None,rscript=None,caches=(),base_extra=None,raw_area=None):
     root=destino_isolado(Path(root));root.mkdir(parents=True,exist_ok=True)
     base,snap,expected=fixar_base(root,caches);out=root/'candidato';instalar_overlay(base,out)
-    m=json.loads((base/'gold/manifesto.json').read_bytes());changes=[];source_report={}
+    m=json.loads((base/'gold/manifesto.json').read_bytes());changes=[];source_report={};adiadas={}
     if base_extra:
         extra=Path(base_extra).resolve();source=json.loads((extra/'gold/manifesto.json').read_bytes())
         if source.get('base_ipca')!=m['base_ipca']:raise ValueError('atualização parcial não pode mudar a base de preços')
@@ -187,21 +213,25 @@ def executar(root,fontes,publicar=False,stata=None,rscript=None,caches=(),base_e
         import sys
         subprocess.run([sys.executable,str(REPO/'pipeline/munic.py'),'--anos',*map(str,sorted({x['ano'] for x in source_report['gestao']})),'--incremental'],env=env,check=True);changes.append('gestao')
     if 'clima' in fontes:
-        found=clima_disponivel(m['fontes']['clima']['ate']);source_report['clima']=found
-        if found['ate']>m['fontes']['clima']['ate']:
-            malha=root/'malha/BR_Municipios_2022.zip';baixar('https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2022/Brasil/BR/BR_Municipios_2022.zip',malha)
-            old_month=m['fontes']['clima']['ate'];year,month=divmod(old_month,100);desde=(year+1)*100+1 if month==12 else old_month+1
-            baixar_clima(root/'brutos/clima',found['ate'],malha,desde)
-            from clima_incremental import gerar
-            gerar(base,root/'brutos/clima',root/'clima',desde);aplicar(base,out,root/'clima',['clima']);changes.append('clima')
-    if not changes:return dict(ok=True,sem_mudanca=True)
+        candidato, relatorio_clima = preparar_clima(base, root, m['fontes']['clima']['ate'],
+                                                    permitir_adiamento=len(fontes) > 1)
+        source_report['clima'] = relatorio_clima
+        if relatorio_clima.get('adiado'):
+            adiadas['clima'] = relatorio_clima
+        if candidato is not None:
+            aplicar(base, out, candidato, ['clima'])
+            changes.append('clima')
+    if not changes:
+        report = dict(ok=True, sem_mudanca=True, publicado=False, fontes_adiadas=adiadas)
+        salvar_json(root / 'resultado.json', report)
+        return report
     current=json.loads((out/'gold/manifesto.json').read_bytes());current['gerado_em']=datetime.now(timezone.utc).isoformat();salvar_json(out/'gold/manifesto.json',current)
     (out/'silver/atualizacao').mkdir(parents=True,exist_ok=True)
     salvar_json(out/'silver/atualizacao/fontes.json',dict(consultado_em=current['gerado_em'],fontes=source_report))
     derivados(base,out,snap,root,stata,rscript,areas=('financas','trabalho','gestao','assistencia','clima') if raw_area else None)
     from validar_atualizacao import gerar as validar
     validation=validar(out,base,root/'validacao',snap.caches)
-    report=dict(ok=True,fontes=changes,validacao=validation,publicado=False)
+    report=dict(ok=True,fontes=changes,validacao=validation,publicado=False,fontes_adiadas=adiadas)
     salvar_json(root/'resultado.json',report)
     if publicar:
         import r2

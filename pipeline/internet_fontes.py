@@ -4,6 +4,8 @@ from pathlib import Path
 import argparse,csv,hashlib,io,json,re,shutil,zipfile
 import duckdb,pandas as pd,requests
 
+PRIMEIRO_ANO_SCM = 2013
+
 def sha(p):
  with Path(p).open('rb')as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def qs(v):return "'"+str(v).replace("'","''")+"'"
@@ -17,6 +19,38 @@ def validar_periodos(periodos):
   meses={p%100 for p in periodos if p//100==year}
   esperado=set(range(1,(ultimo%100 if year==ultimo//100 else 12)+1))
   if meses!=esperado:raise ValueError('Lacuna ou mês inválido na série: '+str(year))
+
+
+def arquivos_scm(arquivo_zip):
+    grupos = {}
+    for membro in arquivo_zip.infolist():
+        nome = re.fullmatch(r'Acessos_Banda_Larga_Fixa_(20\d{2})(?:[-_](20\d{2}))?(_Colunas)?\.csv', membro.filename)
+        if not nome:
+            continue
+        inicio = int(nome[1])
+        fim = int(nome[2] or nome[1])
+        if fim < PRIMEIRO_ANO_SCM:
+            continue
+        longo = nome[3] is None
+        formatos = grupos.setdefault((inicio, fim), {})
+        if longo in formatos:
+            raise ValueError('Arquivos SCM duplicados para o mesmo período e formato: ' + membro.filename)
+        formatos[longo] = membro
+
+    if not grupos:
+        raise ValueError('Nenhum arquivo SCM a partir de 2013')
+    ultimo = max(fim for _, fim in grupos)
+    esperado = PRIMEIRO_ANO_SCM
+    selecionados = []
+    for (inicio, fim), formatos in sorted(grupos.items()):
+        if inicio != esperado or fim < inicio:
+            raise ValueError(f'Cobertura SCM incompleta ou sobreposta: esperado {esperado}, encontrado {inicio} a {fim}')
+        # No arquivo em colunas de 2026 já faltaram meses presentes no formato longo.
+        preferir_longo = inicio <= 2026 <= fim or fim == ultimo
+        selecionados.append(formatos.get(preferir_longo) or formatos[not preferir_longo])
+        esperado = fim + 1
+    return selecionados
+
 
 def adquirir(root):
  """Aquisição reproduzível: publica apenas agregados, nunca o arquivo de origem."""
@@ -69,16 +103,7 @@ def normalizar(root,fixar_base=True):
  db=duckdb.connect(str(work/'anatel.duckdb'));db.execute("SET threads=3; SET memory_limit='3GB'");db.execute('SET temp_directory='+qs(str(work/'temporario')))
  db.execute('DROP TABLE IF EXISTS fatos');periodos=set();campos={};membros=[]
  with zipfile.ZipFile(root/meta['arquivo'])as z:
-  # Em 2026, a versão em colunas omite acessos de janeiro a março que estão
-  # no arquivo longo e no total oficial. Usa-se o longo nessa edição.
-  available={int(m[1]) for i in z.infolist() if (m:=re.fullmatch(r'Acessos_Banda_Larga_Fixa_(20\d{2})(?:_Colunas)?\.csv',i.filename)) and int(m[1])>=2013}
-  prefer_longos={2026,max(available)}
-  files=[]
-  for year in sorted(available):
-   long_name=f'Acessos_Banda_Larga_Fixa_{year}.csv';wide_name=f'Acessos_Banda_Larga_Fixa_{year}_Colunas.csv'
-   name=long_name if (year in prefer_longos or wide_name not in z.namelist())and long_name in z.namelist() else wide_name
-   files.append(z.getinfo(name))
-  for member in files:
+  for member in arquivos_scm(z):
    dest=raw/Path(member.filename).name
    if dest.exists():
     crc=0
@@ -112,7 +137,7 @@ def normalizar(root,fixar_base=True):
  oficial['periodo']=oficial['Ano']*100+oficial['Mês'];truth=oficial.set_index('periodo').Acessos.reindex(totals.index)
  assert max(periodos)==int(oficial.periodo.max()),'Edição nova: revise a seleção dos arquivos e o mês de referência'
  pd.testing.assert_series_equal(totals,truth,check_names=False,check_dtype=False,check_exact=True)
- ref={int(y):max(p for p in periodos if p//100==y)for y in sorted({p//100 for p in periodos})};assert min(ref)==2013
+ ref={int(y):max(p for p in periodos if p//100==y)for y in sorted({p//100 for p in periodos})};assert min(ref)==PRIMEIRO_ANO_SCM
  db.register('referencias',pd.DataFrame(dict(ano=list(ref),periodo=list(ref.values()))))
  def norm(c):return "regexp_replace(lower(strip_accents(trim("+c+"))),'[^a-z0-9>]','','g')"
  meio,faixa,porte,pessoa=map(norm,['meio','faixa','porte','pessoa'])

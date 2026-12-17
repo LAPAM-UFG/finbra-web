@@ -10,9 +10,11 @@ from unittest.mock import patch
 import duckdb
 import pandas as pd
 from botocore.exceptions import ClientError
+from requests.exceptions import ConnectTimeout, SSLError
 
 from atualizacao_artefatos import Snapshot, instalar_overlay,referencias
 from atualizacao_fontes import anterior, clima_disponivel, gestao_disponivel
+from atualizar_bases import executar, preparar_clima
 from caged_atualizar import gravar_cbo
 from munic import grupos_comparaveis
 from comparacoes_fontes import Fontes
@@ -49,6 +51,42 @@ class Atualizacao(unittest.TestCase):
         with patch('atualizacao_fontes.HTTP.get',return_value=catalog) as get:
             result=clima_disponivel(202610)
             self.assertEqual(result['ate'],202610);self.assertTrue(result['sem_novo_mes']);self.assertEqual(get.call_count,1)
+
+    def test_timeout_do_clima_preserva_a_ultima_competencia_na_atualizacao_conjunta(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            root = Path(pasta) / 'rodada'
+            base = root / 'base'
+            (base / 'gold').mkdir(parents=True)
+            manifesto = {'fontes': {'clima': {'ate': 202610}}, 'gerado_em': '2026-11-22T00:00:00Z'}
+            (base / 'gold/manifesto.json').write_text(json.dumps(manifesto), encoding='utf-8')
+            snap = Snapshot(base)
+            with (patch('atualizar_bases.fixar_base', return_value=(base, snap, {})),
+                  patch('atualizar_bases.baixar_gestao', return_value=[{'ano': 2025}]),
+                  patch('atualizar_bases.subprocess.run'),
+                  patch('atualizar_bases.clima_disponivel', side_effect=ConnectTimeout),
+                  patch('atualizar_bases.derivados') as derivados,
+                  patch('validar_atualizacao.gerar', return_value={}) as validar,
+                  patch('builtins.print') as avisos):
+                resultado = executar(root, ['gestao', 'clima'])
+
+            candidato = root / 'candidato'
+            manifesto_candidato = json.loads((candidato / 'gold/manifesto.json').read_bytes())
+            self.assertEqual(manifesto_candidato['fontes']['clima'], manifesto['fontes']['clima'])
+            self.assertEqual(resultado['fontes'], ['gestao'])
+            self.assertEqual(resultado['fontes_adiadas']['clima'],
+                             {'ate': 202610, 'adiado': True, 'motivo': 'ConnectTimeout'})
+            self.assertEqual(json.loads((root / 'resultado.json').read_bytes()), resultado)
+            self.assertIn('Coleta de clima adiada', avisos.call_args.args[0])
+            derivados.assert_called_once()
+            validar.assert_called_once()
+
+    def test_clima_especifico_e_erros_de_integridade_ainda_falham(self):
+        root = Path('rodada')
+        for erro, permitir_adiamento in [(ConnectTimeout, False), (SSLError, True), (ValueError, True)]:
+            with (self.subTest(erro=erro.__name__),
+                  patch('atualizar_bases.clima_disponivel', side_effect=erro),
+                  self.assertRaises(erro)):
+                preparar_clima(root / 'base', root, 202610, permitir_adiamento=permitir_adiamento)
 
     def test_fonte_repetida_apos_429_sem_pular_competencia(self):
         from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer

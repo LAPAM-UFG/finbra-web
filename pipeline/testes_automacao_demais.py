@@ -153,6 +153,50 @@ class Automacao(unittest.TestCase):
             self.assertFalse(list(ctx.fontes.rglob('2026*.json')))
             self.assertTrue(all(p.exists()for p in ctx.insumos))
 
+    def test_aps_incremental_sem_arquivos_da_serie_antiga_preserva_as_colunas(self):
+        import duckdb
+        from saude import atencao_primaria
+
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            entrada = {
+                'aps': dict(nuComp='12/2025', coMunicipioIbge='520870', qtCobertura='80.5',
+                            qtEap30='2', qtEap20='1', qtPopulacao='1234', qtCapacidadeEquipe='993'),
+                'acs': dict(nuComp='202512', coMunicipioIbge='520870', pcCoberturaAcsAb='70',
+                            qtPopulacao='1234', qtAcsAtivoAb='5'),
+            }
+            for serie, dados in entrada.items():
+                arquivo = raiz / 'aps' / serie / '202512.json'
+                arquivo.parent.mkdir(parents=True)
+                arquivo.write_text(json.dumps([dados]), encoding='utf-8')
+
+            with duckdb.connect() as con:
+                atencao_primaria(con, raiz, raiz)
+                meses = con.execute('SELECT serie, ano, mes, municipio FROM aps_cobertura ORDER BY serie').fetchall()
+                anual = con.execute('SELECT aps_cobertura, aps_equipes_eap, acs_agentes, ab_cobertura '
+                                    'FROM atencao_primaria').fetchone()
+            self.assertEqual(meses, [('acs', 2025, 12, 520870), ('aps', 2025, 12, 520870)])
+            self.assertEqual(anual, (80.5, 3.0, 5.0, None))
+            self.assertTrue((raiz / 'aps_cobertura.parquet').is_file())
+
+    def test_scm_aceita_arquivos_anuais_e_bienais_sem_perder_o_historico(self):
+        from zipfile import ZipFile
+        from internet_fontes import arquivos_scm
+
+        nome = 'Acessos_Banda_Larga_Fixa_'
+        edicoes = [
+            [str(ano) for ano in range(2013, 2027)],
+            ['2013-2014', '2015-2016', '2017-2018', '2019_2020', *map(str, range(2021, 2027))],
+        ]
+        for periodos in edicoes:
+            with self.subTest(inicio=periodos[0]), ZipFile(io.BytesIO(), 'w') as arquivo:
+                for periodo in ['2007-2010', '2011-2012', *reversed(periodos)]:
+                    arquivo.writestr(nome + periodo + '.csv', '')
+                    arquivo.writestr(nome + periodo + '_Colunas.csv', '')
+                arquivo.writestr(nome + 'Total.csv', '')
+                selecionados = [m.filename for m in arquivos_scm(arquivo)]
+                self.assertEqual(selecionados, [nome + p + '_Colunas.csv' for p in periodos[:-1]] + [nome + '2026.csv'])
+
     def test_integridade_em_lotes_recusa_corrupcao_e_referencias_contraditorias(self):
         from atualizacao_artefatos import Snapshot
         from validar_atualizacao import conferir_referencias
