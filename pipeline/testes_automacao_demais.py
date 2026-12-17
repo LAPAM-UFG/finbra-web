@@ -273,6 +273,23 @@ class Automacao(unittest.TestCase):
         self.assertEqual(frota.to_dict('records'), [{'UF': 'GO', 'MUNICIPIO': 'GOIÂNIA', 'QT DE VEICULOS': 10}])
         self.assertEqual(frota.attrs['import_errors'], {'Layout F_ImportErrors': 2})
 
+    def test_mobilidade_lista_e_le_rar_com_7zip_no_executor_linux(self):
+        from types import SimpleNamespace
+        from unittest.mock import call, patch
+        from mobilidade_normalizar import ler_rar
+
+        arquivo = Path('frota-2015.rar')
+        planilha = 'Frota de Goiás.xls'
+        listagem = f'Path = LEIA.txt\n\nPath = {planilha}\nSize = 20\n'.encode('utf-8')
+        with (patch('mobilidade_normalizar.os', SimpleNamespace(name='posix')),
+              patch('mobilidade_normalizar.which', return_value='/usr/bin/7z'),
+              patch('mobilidade_normalizar.subprocess.check_output', side_effect=[listagem, b'dados xls']) as executar):
+            self.assertEqual(ler_rar(arquivo), (planilha, b'dados xls'))
+        self.assertEqual(executar.call_args_list, [
+            call(['/usr/bin/7z', 'l', '-slt', '-ba', '-sccUTF-8', str(arquivo)]),
+            call(['/usr/bin/7z', 'e', '-so', '-spd', str(arquivo), planilha]),
+        ])
+
     def test_integridade_em_lotes_recusa_corrupcao_e_referencias_contraditorias(self):
         from atualizacao_artefatos import Snapshot
         from validar_atualizacao import conferir_referencias

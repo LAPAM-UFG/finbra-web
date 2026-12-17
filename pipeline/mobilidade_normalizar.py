@@ -1,6 +1,7 @@
 """Normaliza somente o cache Senatran para tabelas municipais pequenas."""
 import argparse, io, json, re, zipfile, subprocess, os
 from pathlib import Path
+from shutil import which
 import numpy as np
 import pandas as pd
 from mobilidade_fontes import compacto,sha,norm
@@ -33,14 +34,32 @@ def ler_access_portavel(path):
     return dados
 
 
+def ler_rar(path):
+    flags = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+    seven = which('7z') or which('7zz')
+    seven_windows = Path('C:/Program Files/7-Zip/7z.exe')
+    if not seven and seven_windows.is_file():
+        seven = str(seven_windows)
+    if seven:
+        lista = subprocess.check_output([seven, 'l', '-slt', '-ba', '-sccUTF-8', str(path)], **flags)
+        nomes = [linha.removeprefix('Path = ') for linha in lista.decode('utf-8-sig').splitlines()
+                 if linha.startswith('Path = ')]
+    else:
+        tar = which('bsdtar') or 'tar'
+        nomes = subprocess.check_output([tar, '-tf', str(path)], **flags).decode('utf-8').splitlines()
+
+    planilhas = [nome for nome in nomes if re.search(r'\.(xls|xlsx)$', nome, re.I)]
+    if len(planilhas) != 1:
+        raise ValueError(f'Arquivo RAR sem uma planilha inequívoca: {path.name}: {planilhas}')
+    nome = planilhas[0]
+    comando = [seven, 'e', '-so', '-spd', str(path), nome] if seven else [tar, '-xOf', str(path), nome]
+    return nome, subprocess.check_output(comando, **flags)
+
+
 def ler_planilha(path,work):
  data=path.read_bytes();name=path.name
  if data.startswith(b'Rar!'):
-  flags={'creationflags':subprocess.CREATE_NO_WINDOW}if os.name=='nt'else{}
-  names=subprocess.check_output(['tar','-tf',str(path)],**flags).decode('utf-8').splitlines();names=[n for n in names if re.search(r'\.(xls|xlsx)$',n,re.I)];assert len(names)==1,names
-  name=names[0]
-  seven=Path('C:/Program Files/7-Zip/7z.exe')
-  data=subprocess.check_output([str(seven),'e','-so',str(path),name],**flags)if seven.exists()else subprocess.check_output(['tar','-xOf',str(path),name],**flags)
+  name,data=ler_rar(path)
  if zipfile.is_zipfile(io.BytesIO(data)):
   with zipfile.ZipFile(io.BytesIO(data))as z:
    if'xl/workbook.xml'not in z.namelist()and not('mimetype'in z.namelist()and z.read('mimetype').strip()==b'application/vnd.oasis.opendocument.spreadsheet'):

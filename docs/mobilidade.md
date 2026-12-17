@@ -95,7 +95,7 @@ FONTES também contém cópias conferidas dos manifestos publicados, geografia,
 dicionário, catálogos de UF e Parquet principal. A aquisição conserva os arquivos
 oficiais, URL, data e SHA-256. No Windows, os dados Access usam pyodbc e o driver
 Microsoft Access. No Linux, o leitor é access-parser. Arquivos RAR usam 7-Zip
-ou tar com suporte RAR. As conversões escrevem apenas no cache novo.
+com o módulo RAR ou BSD tar. As conversões escrevem apenas no cache novo.
 Os microdados SIM são lidos localmente; somente
 agregados municipais são publicados.
 
