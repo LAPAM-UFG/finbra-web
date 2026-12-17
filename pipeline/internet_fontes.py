@@ -163,6 +163,6 @@ def normalizar(root,fixar_base=True):
  db.execute('COPY mercado TO '+qs((root/'mercado_referencias.parquet').as_posix())+"(FORMAT PARQUET,COMPRESSION ZSTD)")
  dist={c:db.execute('SELECT '+qi(c)+',count(*),sum(q)FROM fatos GROUP BY 1 ORDER BY 3 DESC').fetchall()for c in ['meio','faixa','porte','pessoa','produto']}
  report=dict(ok=True,periodos=sorted(periodos),referencias=ref,campos=campos,membros=membros,linhas=int(db.execute('SELECT count(*)FROM fatos').fetchone()[0]),totais={int(k):int(v)for k,v in totals.items()},distribuicoes=dist,agregados={key:dict(arquivo=key+'.parquet',sha256=sha(root/(key+'.parquet')))for key in ['municipio_mensal','mercado_referencias']})
- report['fonte']=meta;report['quantidade_membros']=len(files);salvar(root/'anatel_normalizado.json',report);db.close();print(json.dumps(dict(ok=True,linhas=report['linhas'],referencias=ref,distribuicoes=dist),ensure_ascii=True),flush=True)
+ report['fonte']=meta;report['quantidade_membros']=len(membros);salvar(root/'anatel_normalizado.json',report);db.close();print(json.dumps(dict(ok=True,linhas=report['linhas'],referencias=ref,distribuicoes=dist),ensure_ascii=True),flush=True)
 if __name__=='__main__':
  p=argparse.ArgumentParser();p.add_argument('--fontes',type=Path,required=True);normalizar(p.parse_args().fontes)

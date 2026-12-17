@@ -224,6 +224,38 @@ class Automacao(unittest.TestCase):
                 selecionados = [m.filename for m in arquivos_scm(arquivo)]
                 self.assertEqual(selecionados, [nome + p + '_Colunas.csv' for p in periodos[:-1]] + [nome + '2026.csv'])
 
+    def test_scm_grava_a_auditoria_depois_de_normalizar_os_arquivos(self):
+        from zipfile import ZipFile
+        from internet_fontes import normalizar
+
+        with tempfile.TemporaryDirectory() as pasta:
+            raiz = Path(pasta)
+            zip_fonte = raiz / 'banda_larga.zip'
+            nome = 'Acessos_Banda_Larga_Fixa_'
+            meses = [(ano, mes) for ano in (2013, 2014) for mes in range(1, 13)]
+            indices = ';'.join(f'{ano}-{mes:02}' for ano, mes in meses)
+            cabecalho = 'UF;Código IBGE Município;CNPJ;'
+            recorte = 'GO;5208707;12345678000199;'
+            with ZipFile(zip_fonte, 'w') as arquivo:
+                arquivo.writestr(nome + '2013-2014_Colunas.csv',
+                                  cabecalho + indices + '\n' + recorte + ';'.join(['10'] * len(meses)) + '\n')
+                arquivo.writestr(nome + '2015.csv', cabecalho + 'Ano;Mês;Acessos\n' + recorte + '2015;1;13\n')
+                totais = ''.join(f'{ano};{mes};10\n' for ano, mes in meses) + '2015;1;13\n'
+                arquivo.writestr(nome + 'Total.csv', 'Ano;Mês;Acessos\n' + totais)
+            metadados = dict(arquivo=zip_fonte.name, sha256=hashlib.sha256(zip_fonte.read_bytes()).hexdigest())
+            (raiz / 'banda_larga_fonte.json').write_text(json.dumps(metadados), encoding='utf-8')
+            (raiz / 'populacao_2026_sidra.json').write_text('[]', encoding='utf-8')
+            geografia = {'municipios': [[5208707, 'Goiânia', 'GO', 1, 1]]}
+            (raiz / 'geografia.json').write_text(json.dumps(geografia), encoding='utf-8')
+
+            normalizar(raiz, fixar_base=False)
+
+            auditoria = json.loads((raiz / 'anatel_normalizado.json').read_bytes())
+            self.assertEqual(auditoria['quantidade_membros'], 2)
+            self.assertEqual(auditoria['referencias'], {'2013': 201312, '2014': 201412, '2015': 201501})
+            self.assertEqual(auditoria['totais']['201501'], 13)
+            self.assertTrue((raiz / 'municipio_mensal.parquet').is_file())
+
     def test_leitura_access_portavel_preserva_dados_e_log_da_senatran(self):
         from types import SimpleNamespace
         from unittest.mock import patch
