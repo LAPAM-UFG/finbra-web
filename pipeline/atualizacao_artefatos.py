@@ -5,6 +5,7 @@ import os
 import shutil
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
+from time import sleep
 
 import requests
 
@@ -71,13 +72,26 @@ class Snapshot:
             target.parent.mkdir(parents=True,exist_ok=True);tmp=target.with_name(target.name+'.parte')
             # A compressão HTTP torna o ETag fraco no Cloudflare. Pedir os bytes
             # originais mantém HEAD, GET, tamanho e hash na mesma representação.
-            with requests.get(self.url+chave,headers={'Accept-Encoding':'identity'},stream=True,timeout=(20,180)) as r:
-                r.raise_for_status()
-                if etag and r.headers.get('ETag')!=etag:raise ValueError('origem mudou durante captura: '+chave)
-                with tmp.open('wb') as f:
-                    for bloco in r.iter_content(1024*1024):f.write(bloco)
-            if not valida(tmp):raise ValueError('conteúdo não confere: '+chave)
-            os.replace(tmp,target)
+            try:
+                for tentativa in range(3):
+                    try:
+                        with requests.get(self.url+chave,headers={'Accept-Encoding':'identity'},stream=True,timeout=(20,180)) as r:
+                            r.raise_for_status()
+                            if etag and r.headers.get('ETag')!=etag:raise ValueError('origem mudou durante captura: '+chave)
+                            with tmp.open('wb') as f:
+                                for bloco in r.iter_content(1024*1024):f.write(bloco)
+                        break
+                    except (requests.exceptions.ConnectionError, requests.exceptions.Timeout,
+                            requests.exceptions.ChunkedEncodingError) as erro:
+                        if isinstance(erro, requests.exceptions.SSLError) and 'UNEXPECTED_EOF_WHILE_READING' not in str(erro):
+                            raise
+                        if tentativa == 2:
+                            raise
+                        sleep(2 ** tentativa)
+                if not valida(tmp):raise ValueError('conteúdo não confere: '+chave)
+                os.replace(tmp,target)
+            finally:
+                tmp.unlink(missing_ok=True)
         self.proveniencia[chave]=dict(local=str(target),bytes=size,sha256=expected or sha(target),**({'etag':etag} if etag else {}))
         return target
 

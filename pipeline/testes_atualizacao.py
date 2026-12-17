@@ -153,6 +153,41 @@ class Atualizacao(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,'origem mudou'):Snapshot(root/'mudou').obter('gold/a.json')
                 self.assertFalse((root/'mudou/gold/a.json').exists())
 
+    def test_snapshot_repete_leitura_interrompida_e_conserva_verificacao_tls(self):
+        from requests import Response
+        from requests.exceptions import ChunkedEncodingError, SSLError
+
+        conteudo = b'{"ok":true}'
+        ref = dict(bytes=len(conteudo), sha256=hashlib.sha256(conteudo).hexdigest())
+        valido = Response()
+        valido.status_code = 200
+        valido._content = conteudo
+        valido._content_consumed = True
+        interrompido = Response()
+        interrompido.status_code = 200
+        interrompido._content_consumed = True
+
+        def fluxo_incompleto(_):
+            yield b'primeira tentativa incompleta'
+            raise ChunkedEncodingError('conexão encerrada antes do fim da resposta')
+
+        interrompido.iter_content = fluxo_incompleto
+        with tempfile.TemporaryDirectory() as pasta:
+            root = Path(pasta)
+            with (patch('atualizacao_artefatos.requests.get', side_effect=[
+                      SSLError('UNEXPECTED_EOF_WHILE_READING'), interrompido, valido]) as get,
+                  patch('atualizacao_artefatos.sleep')):
+                resultado = Snapshot(root).obter('gold/a.json', ref)
+            self.assertEqual(get.call_count, 3)
+            self.assertEqual(resultado.read_bytes(), conteudo)
+            self.assertFalse(resultado.with_suffix('.json.parte').exists())
+
+            with patch('atualizacao_artefatos.requests.get', side_effect=SSLError('CERTIFICATE_VERIFY_FAILED')) as get:
+                with self.assertRaisesRegex(SSLError, 'CERTIFICATE_VERIFY_FAILED'):
+                    Snapshot(root).obter('gold/b.json', ref)
+            self.assertEqual(get.call_count, 1)
+            self.assertFalse((root / 'gold/b.json').exists())
+
     def test_comparacoes_guardam_etag_do_parquet_candidato(self):
         with tempfile.TemporaryDirectory() as t:
             root=Path(t);p=root/'base/gold/munic/painel_respostas.parquet';p.parent.mkdir(parents=True);p.write_bytes(b'candidato')
