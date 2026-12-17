@@ -197,6 +197,23 @@ class Automacao(unittest.TestCase):
                 selecionados = [m.filename for m in arquivos_scm(arquivo)]
                 self.assertEqual(selecionados, [nome + p + '_Colunas.csv' for p in periodos[:-1]] + [nome + '2026.csv'])
 
+    def test_leitura_access_portavel_preserva_dados_e_log_da_senatran(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from mobilidade_normalizar import ler_access_portavel
+
+        tabelas = {
+            'Quantidade_Veiculos': {'UF': ['GO'], 'MUNICIPIO': ['GOIÂNIA'], 'QT DE VEICULOS': [10]},
+            'Layout F_ImportErrors': {'Linha': [2, 3]},
+        }
+        banco = SimpleNamespace(catalog=tabelas, parse_table=tabelas.__getitem__)
+        access_parser = SimpleNamespace(AccessParser=lambda _: banco)
+        with patch.dict('sys.modules', {'access_parser': access_parser}):
+            frota = ler_access_portavel(Path('frota.mdb'))
+
+        self.assertEqual(frota.to_dict('records'), [{'UF': 'GO', 'MUNICIPIO': 'GOIÂNIA', 'QT DE VEICULOS': 10}])
+        self.assertEqual(frota.attrs['import_errors'], {'Layout F_ImportErrors': 2})
+
     def test_integridade_em_lotes_recusa_corrupcao_e_referencias_contraditorias(self):
         from atualizacao_artefatos import Snapshot
         from validar_atualizacao import conferir_referencias

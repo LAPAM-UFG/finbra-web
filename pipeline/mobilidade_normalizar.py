@@ -13,6 +13,26 @@ def agrupar_idades(x,ano,coluna_fabricacao,coluna_quantidade):
  for col,mask in [('idade_0_4',idade.between(0,4)),('idade_5_9',idade.between(5,9)),('idade_10_19',idade.between(10,19)),('idade_20_mais',idade>=20)]:z[col]=qty.where(valid&mask,0)
  z['idade_sem_ano']=qty.where(~valid,0);return z.groupby(['uf','municipio'],as_index=False).sum(numeric_only=True)
 
+
+def ler_access_portavel(path):
+    from access_parser import AccessParser
+
+    banco = AccessParser(str(path))
+    tabelas = [nome for nome in banco.catalog if 'quantidadeveiculos' in chave(nome)]
+    if len(tabelas) != 1:
+        raise ValueError(f'Tabela de quantidade de veículos ausente ou ambígua em {path.name}: {tabelas}')
+    dados = pd.DataFrame(banco.parse_table(tabelas[0]))
+    if dados.empty:
+        raise ValueError(f'Tabela de quantidade de veículos vazia em {path.name}')
+    erros = {}
+    for nome in banco.catalog:
+        if 'importerrors' in chave(nome):
+            colunas = banco.parse_table(nome)
+            erros[nome] = len(next(iter(colunas.values()), ()))
+    dados.attrs['import_errors'] = erros
+    return dados
+
+
 def ler_planilha(path,work):
  data=path.read_bytes();name=path.name
  if data.startswith(b'Rar!'):
@@ -28,10 +48,12 @@ def ler_planilha(path,work):
     if len(names)!=1:raise ValueError('Arquivo compactado ambíguo: '+str(names))
     name=names[0];data=z.read(name)
  if name.lower().endswith('.mdb'):
-  import pyodbc
   p=work/(path.stem+'.mdb')
   if not p.exists():p.write_bytes(data)
   assert sha(p.read_bytes())==sha(data)
+  if os.name != 'nt':
+   return ler_access_portavel(p)
+  import pyodbc
   c=pyodbc.connect('DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};DBQ='+str(p)+';READONLY=TRUE;')
   try:
    tables=[t.table_name for t in c.cursor().tables(tableType='TABLE')];main=[t for t in tables if'quantidadeveiculos'in chave(t)];assert len(main)==1,tables

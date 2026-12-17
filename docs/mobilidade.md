@@ -93,9 +93,10 @@ python pipeline/raio_x.py --fontes FONTES_RAIO_NOVAS --saida RAIO_NOVO
 
 FONTES também contém cópias conferidas dos manifestos publicados, geografia,
 dicionário, catálogos de UF e Parquet principal. A aquisição conserva os arquivos
-oficiais, URL, data e SHA-256. Dados Access de 2013/2014 usam pyodbc e o driver
-Microsoft Access; RAR usa o leitor 7-Zip ou tar com suporte RAR. As conversões
-escrevem apenas no cache novo. Os microdados SIM são lidos localmente; somente
+oficiais, URL, data e SHA-256. No Windows, os dados Access usam pyodbc e o driver
+Microsoft Access. No Linux, o leitor é access-parser. Arquivos RAR usam 7-Zip
+ou tar com suporte RAR. As conversões escrevem apenas no cache novo.
+Os microdados SIM são lidos localmente; somente
 agregados municipais são publicados.
 
 Os arquivos temáticos Brasil e 27 UFs têm 196 medidas, 196 condições e seis
