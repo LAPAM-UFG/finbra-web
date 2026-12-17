@@ -198,7 +198,7 @@ def mobilidade(ctx):
     f.adquirir(ctx.fontes);pf.adquirir(ctx.fontes)
     refs=ler(ctx.fontes/'senatran.json')['arquivos']+ler(ctx.fontes/'senatran_perfis.json')['arquivos']
     sim_publicado(ctx,'mobilidade')
-    changed=ctx.mudou(dict(senatran=fatos(refs),sim=sha(ctx.fontes/'sim_normalizado.parquet')),codigo=('mobilidade.py','mobilidade_perfis.py','mobilidade_normalizar.py'))
+    changed=ctx.mudou(dict(senatran=fatos(refs),sim=sha(ctx.fontes/'sim_normalizado.parquet')),codigo=('mobilidade.py','mobilidade_perfis.py','mobilidade_normalizar.py','mobilidade_municipios.json'))
     if changed:n.normalizar(ctx.fontes);p.normalizar(ctx.fontes);sim_publicado(ctx,'mobilidade');construir(ctx,'mobilidade')
     guardar(ctx,['senatran.json','senatran_perfis.json','normalizados.json','normalizados_perfis.json',*[r['arquivo']for r in refs],*[r['arquivo']for r in ler(ctx.fontes/'normalizados.json')['arquivos']],*[r['arquivo']for r in ler(ctx.fontes/'normalizados_perfis.json')['arquivos']]])
     return changed

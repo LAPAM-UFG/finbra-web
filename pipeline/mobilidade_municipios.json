@@ -25,6 +25,14 @@
       "nome_ibge": "Bom Jesus de Goiás"
     },
     {
+      "uf": "MA",
+      "nome_senatran": "GOVERNADOR EDISON LOBAO",
+      "cod_ibge": 2104552,
+      "nome_ibge": "Ribeirãozinho do Maranhão",
+      "observacao": "Denominação alterada pela Lei estadual nº 12.965, de 29 de julho de 2026, com o mesmo código municipal do IBGE.",
+      "fonte": "https://servicodados.ibge.gov.br/api/v1/localidades/municipios/2104552"
+    },
+    {
       "uf": "MG",
       "nome_senatran": "AMPARO DA SERRA",
       "cod_ibge": 3102506,
