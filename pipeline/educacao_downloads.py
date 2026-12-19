@@ -1,4 +1,4 @@
-"""Amplia Educação por UF; preserva os arquivos da seleção principal de 297 indicadores.
+"""Amplia Educação por UF e preserva os arquivos da seleção principal publicada.
 
 O dicionário identifica quais variáveis pertencem à base principal. O arquivo
 temático contém todos os indicadores de Educação. R e Stata são validados nativamente.
@@ -35,13 +35,23 @@ class EnxutoEducacao(Enxuto):
         for item in self.pending[before:]:item["meta"]["rede"]=self.rede
 
 
+def validar_selecao_principal(colunas, dicionario, quantidade):
+    principais = [item['variavel'] for item in dicionario if item['arquivo_principal']]
+    if (len(colunas) != quantidade + len(KEYS) or len(principais) != len(colunas)
+            or set(principais) != set(colunas) or not set(KEYS).issubset(colunas)):
+        raise ValueError('A seleção principal declarada no dicionário diverge das colunas publicadas')
+
+
 def gerar(base,educacao,saida,stata,rscript,atualizar=False):
     base=base.resolve();educacao=educacao.resolve();saida=destino_isolado(saida,base);destino_isolado(saida,educacao)
     work=saida/'trabalho_downloads';dest=saida/'gold/downloads'
     work.mkdir(parents=True,exist_ok=True);dest.mkdir(parents=True,exist_ok=True)
     old=ler(base/'gold/downloads/manifesto.json');m=copy.deepcopy(old);edu=ler(educacao/'gold/educacao/manifesto.json')
     assert old['base_sha256']==sha(base/'gold/manifesto.json')
-    assert old['resumo']['variaveis']==297 and len(edu['indicadores'])>=93
+    assert len(edu['indicadores'])>=93
+    quantidade_principal=old['resumo']['variaveis']
+    condicoes_saeb=sum(i['unidade']=='condicao' for i in edu['indicadores'])
+    indicadores_educacao=len(edu['indicadores'])-condicoes_saeb
     old_refs,old_files=objetos(base,old)
     dictionary=[copy.deepcopy(d) for d in ler(base/old['dicionario']['caminho']) if d['area']!='educacao']
     for d in dictionary:d.setdefault('arquivo_principal',True)
@@ -56,7 +66,6 @@ def gerar(base,educacao,saida,stata,rscript,atualizar=False):
             arquivo_principal=i['principal'],
             ano_de=min(years) if years else None,ano_ate=max(years) if years else None,variavel_original=i['variavel'],**({'stata_rotulos':i['rotulos']} if i.get('rotulos') else {})))
     assert len({x['variavel'] for x in dictionary})==len(dictionary)
-    assert sum(d['arquivo_principal'] for d in dictionary)==303
     stamp=datetime.now(timezone.utc).isoformat();m['gerado_em']=stamp
     # Métodos conhecidos do exportador; toda a escrita aponta para a candidata.
     e=EnxutoEducacao.__new__(EnxutoEducacao);e.rede="todas";e.root=saida;e.origem=base;e.base=base;e.work=work;e.dest=dest;e.dictionary=dictionary;e.pending=[]
@@ -65,6 +74,8 @@ def gerar(base,educacao,saida,stata,rscript,atualizar=False):
     original=next(a for a in old['arquivos'] if a['id']=='painel_brasil_parquet')
     main=base/original['caminho'];source=educacao/edu['parquet']['caminho']
     assert sha(main)==original['sha256'] and sha(source)==edu['parquet']['sha256']
+    colunas_principais=pq.read_schema(main).names
+    validar_selecao_principal(colunas_principais,dictionary,quantidade_principal)
     e.db.execute('CREATE VIEW anterior AS SELECT * FROM read_parquet('+qs(main.as_posix())+')')
     e.db.execute('CREATE VIEW educacao AS SELECT * FROM read_parquet('+qs(source.as_posix())+')')
     cols=[i['variavel'] for i in edu['indicadores']]
@@ -143,7 +154,7 @@ def gerar(base,educacao,saida,stata,rscript,atualizar=False):
     m['arquivos']=[a for a in m['arquivos'] if a['area']!='educacao' and not (a['tipo']=='dicionario' and a.get('escopo')=='principal')]
     m['arquivos'].extend(a for a in new if not (a['tipo']=='area' and a['uf']))
     m['areas']=[a for a in m['areas'] if a['id']!='educacao']
-    m['areas'].append(dict(id='educacao',nome='Educação',nome_en='Education',descricao='85 indicadores e 8 condições do Saeb: matrículas, percentuais por sexo/cor/raça, inclusão, docentes, turmas, infraestrutura, trajetória, Ideb e Português/Matemática do Saeb; seis redes de ensino.',descricao_en='85 indicators and 8 Saeb conditions: enrolments, sex/race/colour percentages, inclusion, teaching positions, classes, infrastructure, progression, Ideb and Saeb Portuguese/Mathematics; six school sectors.'))
+    m['areas'].append(dict(id='educacao',nome='Educação',nome_en='Education',descricao=f'{indicadores_educacao} indicadores e {condicoes_saeb} condições do Saeb. Matrículas, percentuais por sexo/cor/raça, inclusão, docentes, turmas, infraestrutura, trajetória, Ideb e Português/Matemática do Saeb em {len(REDES)} recortes por rede de ensino.',descricao_en=f'{indicadores_educacao} indicators and {condicoes_saeb} Saeb conditions. Enrolments, sex/race/colour percentages, inclusion, teaching positions, classes, infrastructure, progression, Ideb and Saeb Portuguese/Mathematics across {len(REDES)} school-sector breakdowns.'))
     for uf,ref in old['recortes_uf'].items():
         cat=ler(base/ref['caminho']);cat['arquivos']=[a for a in cat['arquivos'] if a['area']!='educacao'];cat['arquivos'].extend(a for a in new if a['tipo']=='area' and a['uf']==uf)
         m['recortes_uf'][uf]=referencia(saida,work,'catalogo_'+uf.lower(),cat)
@@ -171,10 +182,8 @@ def gerar(base,educacao,saida,stata,rscript,atualizar=False):
     assert len(pd.read_excel(excel,engine='calamine'))==len(dictionary)
     dict_item('dicionario_excel','xlsx',excel,'Dicionário dos downloads — Excel')
     dict_item('dicionario_rds','rds',dict_rds,'Dicionário dos downloads — R')
-    m['resumo']['variaveis']=297
-    m['notas'][0]='Base enxuta: 297 variáveis principais, além dos seis identificadores, somente desde 2013.'
     m['notas']=[n for n in m['notas'] if not n.startswith('Educação:')]
-    m['notas'].append('Educação: o arquivo do tema contém 85 indicadores e 8 condições de divulgação do Saeb; 43 também integram a seleção principal, que mantém 297 indicadores. arquivo_principal no dicionário identifica essa disponibilidade. Sexo/cor/raça: percentuais sobre todas as matrículas da educação básica do mesmo ano/território, incluindo cor/raça não declarada; agregados são razões das somas. São escolas no território; matrículas não são pessoas únicas e docentes são somados por escola. Percentuais são 0–100, Ideb é 0–10 e Saeb está em pontos da escala. As variáveis _nota preservam as ressalvas oficiais, inclusive avaliação estadual substituta. Rede todas: Censo em todas as redes, taxas/Ideb/Saeb da rede pública; outros arquivos filtram explicitamente a rede. Agregados UF/Brasil de avaliação são os resultados oficiais, nunca médias municipais. Ausências e anos bienais são preservados.')
+    m['notas'].append(f'Educação: o arquivo do tema contém {indicadores_educacao} indicadores e {condicoes_saeb} condições de divulgação do Saeb. {len(core)} variáveis de Educação integram a seleção principal, com {quantidade_principal} variáveis. arquivo_principal no dicionário identifica essa disponibilidade. Sexo/cor/raça: percentuais sobre todas as matrículas da educação básica do mesmo ano/território, incluindo cor/raça não declarada; agregados são razões das somas. São escolas no território; matrículas não são pessoas únicas e docentes são somados por escola. Percentuais são 0–100, Ideb é 0–10 e Saeb está em pontos da escala. As variáveis _nota preservam as ressalvas oficiais, inclusive avaliação estadual substituta. Rede todas: Censo em todas as redes, taxas/Ideb/Saeb da rede pública; outros arquivos filtram explicitamente a rede. Agregados UF/Brasil de avaliação são os resultados oficiais, nunca médias municipais. Ausências e anos bienais são preservados.')
     m.setdefault('fontes_complementares',{})['educacao']=dict(caminho='gold/educacao/manifesto.json',sha256=sha(educacao/'gold/educacao/manifesto.json'),gerado_em=edu['gerado_em'])
     # Substitui o texto metodológico que descrevia a dimensão antiga da base.
     for index,a in enumerate(m['arquivos']):
@@ -200,7 +209,7 @@ def gerar(base,educacao,saida,stata,rscript,atualizar=False):
         else:assert atualizar and ref in old_refs
     assert old['base_sha256']==sha(base/'gold/manifesto.json')
     (dest/'manifesto.json').write_text(json.dumps(m,ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf-8')
-    audit=dict(ok=True,variaveis=297,colunas=303,indicadores_educacao=85,condicoes_saeb=8,redes=6,dicionario=353,principal_identica=True,educacao_anterior_identica=True,linhas=original['linhas'],novos_conjuntos=len(plan),celulas_r_conferidas=cells,
+    audit=dict(ok=True,variaveis=quantidade_principal,colunas=len(colunas_principais),indicadores_educacao=indicadores_educacao,condicoes_saeb=condicoes_saeb,redes=len(REDES),dicionario=len(dictionary),principal_identica=True,educacao_anterior_identica=old_changed==0,linhas=original['linhas'],novos_conjuntos=len(plan),celulas_r_conferidas=cells,
         anteriores_preservadas=before.size,celulas_stata_conferidas=stata_cells,objetos=len(refs),arquivos=len(files),origem_manifesto_sha256=sha(base/'gold/downloads/manifesto.json'),manifesto_sha256=sha(dest/'manifesto.json'))
     (work/'auditoria.json').write_text(json.dumps(audit,indent=2),encoding='utf-8');print(json.dumps(audit),flush=True)
 

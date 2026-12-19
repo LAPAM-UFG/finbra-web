@@ -19,6 +19,18 @@ from automacao_contexto import Contexto
 
 
 class TestFontes(unittest.TestCase):
+    def test_download_educacao_aceita_selecao_principal_atual_e_confere_os_nomes(self):
+        from educacao_downloads import KEYS, validar_selecao_principal
+
+        colunas = [*KEYS, *(f'variavel_{i}' for i in range(300))]
+        dicionario = [{'variavel': nome, 'arquivo_principal': True} for nome in colunas]
+        dicionario.append({'variavel': 'so_no_arquivo_tematico', 'arquivo_principal': False})
+        validar_selecao_principal(colunas, dicionario, 300)
+
+        dicionario[0]['variavel'] = 'identificador_incorreto'
+        with self.assertRaisesRegex(ValueError, 'diverge das colunas publicadas'):
+            validar_selecao_principal(colunas, dicionario, 300)
+
     def test_sinesp_refaz_download_interrompido_e_grava_apenas_planilha_integra(self):
         import seguranca_fontes as fonte
 
