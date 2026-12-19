@@ -32,12 +32,13 @@ def gerar(base,painel,saida,stata,rscript):
         name=i['variavel'];newids.append(name)
         years=sorted(int(y) for y in df.loc[df[name].notna(),'ano'].unique())
         assert name not in existing and len(name)<=32
-        dictionary.append(dict(variavel=name,nome=i['nome'],descricao=i['descricao'],area='assistencia',tabela='painel',unidade=i['unidade'],fonte='Portal da Transparência/CGU; IBGE/SIDRA 5938; LAPAM/UFG',tipo='inteiro' if name.endswith('_meses') else 'numero',regra_anual='PIB e pagamentos nominais do mesmo ano. Pagamentos anuais só com 12 meses válidos. Não estima ou preenche ausências.',observacao='Complemento do arquivo temático. A seleção principal permanece com 297 indicadores. '+i['descricao'],anos_observados=years,arquivo_principal=False,ano_de=min(years)if years else None,ano_ate=max(years)if years else None,variavel_original=name))
+        dictionary.append(dict(variavel=name,nome=i['nome'],descricao=i['descricao'],area='assistencia',tabela='painel',unidade=i['unidade'],fonte='Portal da Transparência/CGU; IBGE/SIDRA 5938; LAPAM/UFG',tipo='inteiro' if name.endswith('_meses') else 'numero',regra_anual='PIB e pagamentos nominais do mesmo ano. Pagamentos anuais só com 12 meses válidos. Não estima ou preenche ausências.',observacao='Complemento do arquivo temático de Assistência. '+i['descricao'],anos_observados=years,arquivo_principal=False,ano_de=min(years)if years else None,ano_ate=max(years)if years else None,variavel_original=name))
     for key,label in [('pbf','Bolsa Família/Auxílio Brasil'),('bpc','BPC'),('total','Dois programas')]:
         name='as_'+key+'_pib_cond';newids.append(name)
         dictionary.append(dict(variavel=name,nome='Condição: '+label+' / PIB',descricao='Condição do percentual pareado as_'+key+'_pib_pct. Zero informado é válido; ano incompleto ou sem PIB permanece sem valor.',area='assistencia',tabela='painel',unidade='código de condição',fonte='LAPAM/UFG',tipo='inteiro',regra_anual='Condição do mesmo ano e território.',observacao='Não confundir ausência com zero.',anos_observados=meta['anos'],arquivo_principal=False,ano_de=min(meta['anos']),ano_ate=max(meta['anos']),variavel_original=name,stata_rotulos={str(k):v for k,v in CONDICOES.items()}))
     assert len({d['variavel']for d in dictionary})==len(dictionary)
-    assert sum(d.get('arquivo_principal')is not False for d in dictionary)==303
+    if sum(d.get('arquivo_principal') is not False for d in dictionary) != old['resumo']['variaveis'] + len(KEYS):
+        raise ValueError('A seleção principal do dicionário diverge do manifesto publicado')
     e=Enxuto.__new__(Enxuto);e.root=saida;e.origem=base;e.base=base;e.work=work;e.dest=dest;e.dictionary=dictionary;e.pending=[]
     e.db=duckdb.connect();e.db.execute("SET threads=2; SET memory_limit='2GB'")
     e.p=Painel.__new__(Painel);e.p.db=e.db;e.p.root=saida;e.p.work=work;e.p.dest=dest;e.p.files=[]
@@ -102,7 +103,7 @@ def gerar(base,painel,saida,stata,rscript):
     assert len(pd.read_excel(excel,engine='calamine'))==len(dictionary)
     dict_item('dicionario_excel','xlsx',excel,'Dicionário — Excel');dict_item('dicionario_rds','rds',rdict,'Dicionário — R')
     m['gerado_em']=stamp;m['notas']=[n for n in m['notas'] if not n.startswith('Assistência social / PIB:')]
-    m['notas'].append('Assistência social / PIB: complemento do tema com pagamentos nominais de 12 meses e PIB do mesmo ano, desde 2013 (BPC desde 2019). Comparação de grandeza, não efeito causal. Anos parciais e sem PIB ficam sem percentual; condições e meses válidos acompanham. A série Bolsa Família/Auxílio Brasil não inclui o Benefício Extraordinário do Auxílio Brasil (2021–2023). Não muda os indicadores existentes, outros temas ou a seleção principal de 297 indicadores.')
+    m['notas'].append('Assistência social / PIB compara pagamentos nominais de 12 meses com o PIB do mesmo ano desde 2013, com BPC desde 2019. Anos parciais e anos sem PIB ficam sem percentual. Os arquivos registram as condições e a quantidade de meses válidos. A série Bolsa Família/Auxílio Brasil exclui o Benefício Extraordinário do Auxílio Brasil de 2021 a 2023.')
     m.setdefault('fontes_complementares',{})['assistencia_economia']=dict(caminho='gold/assistencia/economia_manifesto.json',sha256=sha(painel/'gold/assistencia/economia_manifesto.json'),gerado_em=meta['gerado_em'])
     for index,a in enumerate(m['arquivos']):
         if a['tipo']=='metodologia'and a['formato']=='txt':

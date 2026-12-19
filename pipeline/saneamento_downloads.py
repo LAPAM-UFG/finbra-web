@@ -10,7 +10,7 @@ import duckdb
 import pandas as pd
 import pyarrow.parquet as pq
 from assistencia_utils import destino_isolado
-from downloads_enxuto import Enxuto,ler
+from downloads_enxuto import Enxuto,ler,validar_selecao_principal
 from downloads_navegacao import previa,referencia,registrar
 from painel_municipal import Painel,KEYS,qi,qs,sha
 from saneamento_indicadores import CONDICOES
@@ -57,9 +57,9 @@ def gerar(base,painel,saida,stata,rscript):
         years=sorted(int(y) for y in df.loc[df[i['variavel']].notna(),'ano'].unique())
         for cond in [False,True]:
             name=i['variavel']+('_cond' if cond else '')
-            dictionary.append(dict(variavel=name,nome=('Condição: ' if cond else '')+i['nome'],descricao=('Código da condição do dado pareado '+i['variavel'] if cond else i['descricao']),area='saneamento',tabela='painel',unidade='código de condição' if cond else units[i['unidade']],fonte='Ministério das Cidades · SNIS/SINISA',tipo='inteiro' if cond else 'numero',regra_anual='Ano de referência da informação. SNIS 2013–2022; SINISA 2023–2024, com quebra de metodologia. Não se interpolam anos e não se preenchem ausências com zero.',observacao='Arquivo temático próprio; não altera a seleção principal de 297 indicadores. '+i['descricao'],anos_observados=years,arquivo_principal=False,ano_de=min(years) if years else None,ano_ate=max(years) if years else None,variavel_original=name,**({'stata_rotulos':{str(k):v for k,v in CONDICOES.items()}} if cond else {})))
+            dictionary.append(dict(variavel=name,nome=('Condição: ' if cond else '')+i['nome'],descricao=('Código da condição do dado pareado '+i['variavel'] if cond else i['descricao']),area='saneamento',tabela='painel',unidade='código de condição' if cond else units[i['unidade']],fonte='Ministério das Cidades · SNIS/SINISA',tipo='inteiro' if cond else 'numero',regra_anual='Ano de referência da informação. SNIS até 2022 e SINISA a partir de 2023, com mudança de metodologia. Ausências permanecem em branco.',observacao='Arquivo temático de Saneamento. '+i['descricao'],anos_observados=years,arquivo_principal=False,ano_de=min(years) if years else None,ano_ate=max(years) if years else None,variavel_original=name,**({'stata_rotulos':{str(k):v for k,v in CONDICOES.items()}} if cond else {})))
     assert len({d['variavel'] for d in dictionary})==len(dictionary)
-    assert sum(d.get('arquivo_principal')is not False for d in dictionary)==303
+    validar_selecao_principal(pq.read_schema(mainpath).names, dictionary, old['resumo']['variaveis'])
     e=Enxuto.__new__(Enxuto);e.root=saida;e.origem=base;e.base=base;e.work=work;e.dest=dest;e.dictionary=dictionary;e.pending=[]
     e.db=duckdb.connect();e.db.execute("SET threads=2; SET memory_limit='2GB'")
     e.p=Painel.__new__(Painel);e.p.db=e.db;e.p.root=saida;e.p.work=work;e.p.dest=dest;e.p.files=[]
@@ -125,7 +125,7 @@ def gerar(base,painel,saida,stata,rscript):
     assert len(pd.read_excel(excel,engine='calamine'))==len(dictionary)
     dict_item('dicionario_excel','xlsx',excel,'Dicionário — Excel');dict_item('dicionario_rds','rds',rdict,'Dicionário — R')
     m['gerado_em']=stamp;m['notas']=[n for n in m['notas'] if not n.startswith('Saneamento:')]
-    m['notas'].append(f'Saneamento: arquivo temático próprio, Brasil/UF, desde 2013, com {len(ids)} valores e {len(ids)} códigos de condição. SNIS até 2022 e SINISA desde 2023: definições e cobertura mudam. Drenagem começa em 2015 e não tem 2016. Não se interpolam ausências. Os demais temas e a seleção principal de 297 indicadores permanecem nos mesmos objetos imutáveis.')
+    m['notas'].append(f'Saneamento: arquivo temático Brasil/UF desde 2013, com {len(ids)} valores e {len(ids)} códigos de condição. As definições e a cobertura mudam na transição do SNIS para o SINISA em 2023. A série de drenagem começa em 2015 e tem uma lacuna em 2016. Ausências permanecem em branco.')
     m.setdefault('fontes_complementares',{})['saneamento']=dict(caminho='gold/saneamento/manifesto.json',sha256=sha(painel/'gold/saneamento/manifesto.json'),gerado_em=meta['gerado_em'])
     for index,a in enumerate(m['arquivos']):
         if a['tipo']=='metodologia'and a['formato']=='txt':

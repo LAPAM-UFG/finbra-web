@@ -52,6 +52,13 @@ def ler(path):
  return json.loads(Path(path).read_text(encoding='utf-8-sig'))
 
 
+def validar_selecao_principal(colunas, dicionario, quantidade):
+    principais = [item['variavel'] for item in dicionario if item.get('arquivo_principal') is not False]
+    if (len(colunas) != quantidade + len(KEYS) or len(principais) != len(colunas)
+            or set(principais) != set(colunas) or not set(KEYS).issubset(colunas)):
+        raise ValueError('A seleção principal declarada no dicionário diverge das colunas publicadas')
+
+
 def validar_selecao(config, dictionary):
  rows=config['variaveis'];origens={d['variavel'] for d in dictionary if d['tabela']=='painel'}
  if config['ano_inicial']<2013 or not 200<=len(rows)<=300:raise ValueError('Seleção fora do recorte solicitado')

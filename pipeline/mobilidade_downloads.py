@@ -1,4 +1,4 @@
-"""Acrescenta Mobilidade aos downloads/API sem ampliar a seleção principal de 297.
+"""Acrescenta Mobilidade aos downloads e à API.
 
 Arquivos prontos Brasil/UF em Parquet, CSV, Stata e RDS. A chave é município/ano;
 as unidades e condições acompanham cada medida. Nenhuma origem é modificada.
@@ -21,6 +21,9 @@ def gerar(base,painel,saida,stata,rscript):
   if origem==saida or origem.is_relative_to(saida) or saida.is_relative_to(origem):raise ValueError('Destino sobreposto à origem')
  dest=saida/'gold/downloads';work=saida/'trabalho_downloads_mobilidade';dest.mkdir(parents=True);work.mkdir()
  old=ler(base/'gold/downloads/manifesto.json');m=copy.deepcopy(old);meta=ler(painel/'gold/mobilidade/manifesto.json')
+ inicio=min(meta['anos'])
+ ultimo_senatran=meta['ultimos']['senatran']
+ ultimo_sim=meta['ultimos']['sim']
  import gzip
  catalog=ler(painel/'gold/mobilidade/manifesto.json')['catalogo'];raw=(painel/catalog['caminho']).read_bytes();assert len(raw)==catalog['bytes']
  import hashlib
@@ -36,7 +39,7 @@ def gerar(base,painel,saida,stata,rscript):
    id=i['id']+('_cond'if cond else'')
    added.append(dict(variavel=id,nome=('Condição: 'if cond else'')+i['nome'],descricao=('Condição do dado de '+i['id']if cond else i['descricao']),area='mobilidade',tabela='painel',
        unidade='código de condição'if cond else i['unidade'],fonte=i['fonte_nome'],tipo='inteiro'if cond else'numero',
-       regra_anual='Senatran: retrato de dezembro, 2013–2025; estoques não se somam entre anos. SIM: óbitos não fetais por residência, CID-10 V01–V89, edição definitiva 2013–2024. População: SVS/MS, referência IBGE. Fórmulas agregadas usam pares municipais válidos.',observacao='Arquivo temático próprio. Não somar totais e componentes da frota. Idade é estimada pelo ano de fabricação válido (1900 ao ano de referência). Categorias de combustível podem mudar; categorias ausentes no ano não são zero. Zero de óbitos significa nenhum registro, não ausência de risco; taxas brutas sem ajuste etário.',anos_observados=years_by_id[i['id']],arquivo_principal=False,ano_de=min(years_by_id[i['id']],default=None),ano_ate=max(years_by_id[i['id']],default=None),variavel_original=id,
+       regra_anual=f'A Senatran informa o estoque registrado em dezembro de cada ano ({inicio}–{ultimo_senatran}). O SIM definitivo registra óbitos não fetais por residência ({inicio}–{ultimo_sim}), CID-10 V01–V89. A população vem da SVS/MS, com referência do IBGE. As fórmulas agregadas usam pares municipais válidos.',observacao='Arquivo temático próprio. Não somar totais e componentes da frota. Idade é estimada pelo ano de fabricação válido (1900 ao ano de referência). Categorias de combustível podem mudar; categorias ausentes no ano não são zero. Zero de óbitos significa nenhum registro, não ausência de risco; taxas brutas sem ajuste etário.',anos_observados=years_by_id[i['id']],arquivo_principal=False,ano_de=min(years_by_id[i['id']],default=None),ano_ate=max(years_by_id[i['id']],default=None),variavel_original=id,
        **({'stata_rotulos':{str(k):v for k,v in CONDICOES.items()}}if cond else{})))
  assert not set(d['variavel']for d in dictionary)&set(d['variavel']for d in added);dictionary+=added
  e=Enxuto.__new__(Enxuto);e.root=saida;e.origem=base;e.base=base;e.work=work;e.dest=dest;e.dictionary=copy.deepcopy(keys+added);e.pending=[]
@@ -76,14 +79,14 @@ def gerar(base,painel,saida,stata,rscript):
  m['arquivos']=[a for a in m['arquivos']if a.get('area')!='mobilidade'and not(a['tipo']=='dicionario'and a.get('escopo')=='principal')];m['arquivos'].extend(a for a in new if not a['uf'])
  for uf,ref in old['recortes_uf'].items():
   catalog=ler(base/ref['caminho']);catalog['arquivos']=[a for a in catalog['arquivos']if a.get('area')!='mobilidade'];catalog['arquivos'].extend(a for a in new if a['uf']==uf);m['recortes_uf'][uf]=referencia(saida,work,'catalogo_'+uf.lower(),catalog)
- m['areas']=[a for a in m['areas']if a['id']!='mobilidade'];m['areas'].append(dict(id='mobilidade',nome='Mobilidade e trânsito',nome_en='Mobility and road safety',descricao=f'{raw_count} medidas oficiais e {len(ids)-raw_count} calculadas desde 2013: frota, combustíveis, idade estimada e segurança no transporte; Senatran até 2025 e SIM definitivo até 2024.',descricao_en=f'{raw_count} official and {len(ids)-raw_count} calculated measures since 2013: fleet, fuel, estimated age and transport safety. Senatran through 2025 and final SIM through 2024.'))
+ m['areas']=[a for a in m['areas']if a['id']!='mobilidade'];m['areas'].append(dict(id='mobilidade',nome='Mobilidade e trânsito',nome_en='Mobility and road safety',descricao=f'{raw_count} medidas oficiais e {len(ids)-raw_count} calculadas sobre frota, combustíveis, idade estimada e segurança no transporte. Senatran até {ultimo_senatran} e SIM definitivo até {ultimo_sim}.',descricao_en=f'{raw_count} official and {len(ids)-raw_count} calculated measures on fleet, fuel, estimated age and transport safety. Senatran through {ultimo_senatran} and final SIM through {ultimo_sim}.'))
  template=next(a for a in old['arquivos']if a['id']=='dicionario_json')
  def dict_item(id,fmt,path,label):m['arquivos'].append({**template,**registrar(saida,path,id,fmt),'id':id,'formato':fmt,'linhas':len(dictionary),'variaveis':None,'nome':label,'nome_en':label})
  m['dicionario']=dref;m['arquivos'].append({**template,**dref,'id':'dicionario_json','linhas':len(dictionary)})
  flat=pd.DataFrame([{k:json.dumps(v,ensure_ascii=False)if isinstance(v,(dict,list))else v for k,v in row.items()}for row in dictionary]);csv=work/'dicionario.csv';flat.to_csv(csv,index=False,sep=';',encoding='utf-8-sig');zipped=work/'dicionario.csv.zip'
  with zipfile.ZipFile(zipped,'w',zipfile.ZIP_DEFLATED)as z:z.write(csv,'dicionario.csv')
  dict_item('dicionario_csv','csv.zip',zipped,'Dicionário — CSV');excel=work/'dicionario.xlsx';flat.to_excel(excel,index=False,engine='openpyxl',freeze_panes=(1,0));dict_item('dicionario_excel','xlsx',excel,'Dicionário — Excel');dict_item('dicionario_rds','rds',rdict,'Dicionário — R')
- m['gerado_em']=stamp;m['notas']=[n for n in m['notas']if not n.startswith('Mobilidade e trânsito:')];m['notas'].append(f'Mobilidade e trânsito: {raw_count} medidas originais, {len(ids)-raw_count} relativas e respectivas condições, desde 2013, em arquivos Brasil/UF. Senatran: retratos de dezembro, 2013–2025, frota registrada e não circulação. SIM: edição definitiva, 2013–2024, óbitos não fetais por residência, causa básica V01–V89, incluindo acidentes terrestres fora da via pública. Idade da frota é estimada pelo ano de fabricação válido (1900 à referência); ano-modelo não substitui fabricação. Categorias de combustível podem mudar. Taxas são brutas, não ajustadas por idade, e usam pares municipais válidos. População: SVS/MS, referência IBGE. Fernando de Noronha não tem denominador nesta edição; suas contagens continuam disponíveis. A seleção principal de 297 indicadores e os outros temas permanecem nos mesmos objetos imutáveis.')
+ m['gerado_em']=stamp;m['notas']=[n for n in m['notas']if not n.startswith(('Mobilidade e trânsito:', 'Mobilidade e trânsito reúne '))];m['notas'].append(f'Mobilidade e trânsito reúne {raw_count} medidas originais, {len(ids)-raw_count} relativas e respectivas condições em arquivos Brasil/UF. A Senatran informa a frota registrada em dezembro ({inicio}–{ultimo_senatran}). O SIM definitivo registra óbitos não fetais por residência ({inicio}–{ultimo_sim}) com causa básica V01–V89, inclusive acidentes terrestres fora da via pública. A idade estimada da frota usa o ano de fabricação válido (1900 ao ano de referência). As categorias de combustível podem mudar. As taxas brutas usam pares municipais válidos e população da SVS/MS com referência do IBGE. Para Fernando de Noronha, a edição inclui as contagens e deixa as taxas sem valor.')
  if 'mob_esp_total'in ids:m['notas'].append(NOTA_PERFIS)
  m.setdefault('fontes_complementares',{})['mobilidade']=dict(caminho='gold/mobilidade/manifesto.json',sha256=sha(painel/'gold/mobilidade/manifesto.json'),gerado_em=meta['gerado_em'])
  for j,item in enumerate(m['arquivos']):

@@ -1,4 +1,4 @@
-"""Acrescenta Segurança aos downloads/API sem ampliar a seleção principal de 297.
+"""Acrescenta Segurança aos downloads e à API.
 
 Arquivos prontos Brasil/UF em Parquet, CSV, Stata e RDS. A chave é município/ano;
 as unidades e condições acompanham cada medida. Nenhuma origem é modificada.
@@ -20,6 +20,8 @@ def gerar(base,painel,saida,stata,rscript):
   if origem==saida or origem.is_relative_to(saida) or saida.is_relative_to(origem):raise ValueError('Destino sobreposto à origem')
  dest=saida/'gold/downloads';work=saida/'trabalho_downloads_seguranca';dest.mkdir(parents=True);work.mkdir()
  old=ler(base/'gold/downloads/manifesto.json');m=copy.deepcopy(old);meta=ler(painel/'gold/seguranca/manifesto.json')
+ periodo_sim=f"{min(meta['anos'])}–{meta['ultimos']['sim']}"
+ periodo_sinesp=f"2015–{meta['ultimos']['sinesp']}"
  import gzip
  catalog=ler(painel/'gold/seguranca/manifesto.json')['catalogo'];raw=(painel/catalog['caminho']).read_bytes();assert len(raw)==catalog['bytes']
  import hashlib
@@ -75,7 +77,7 @@ def gerar(base,painel,saida,stata,rscript):
  m['arquivos']=[a for a in m['arquivos']if a.get('area')!='seguranca'and not(a['tipo']=='dicionario'and a.get('escopo')=='principal')];m['arquivos'].extend(a for a in new if not a['uf'])
  for uf,ref in old['recortes_uf'].items():
   catalog=ler(base/ref['caminho']);catalog['arquivos']=[a for a in catalog['arquivos']if a.get('area')!='seguranca'];catalog['arquivos'].extend(a for a in new if a['uf']==uf);m['recortes_uf'][uf]=referencia(saida,work,'catalogo_'+uf.lower(),catalog)
- m['areas']=[a for a in m['areas']if a['id']!='seguranca'];m['areas'].append(dict(id='seguranca',nome='Segurança pública e violência',nome_en='Public safety and violence',descricao=f'{raw_count} medidas originais e {len(ids)-raw_count} relativas, incluindo bases de cálculo e condições. SIM definitivo 2013–2024; Sinesp VDE 2015–2025, sem completar ausências. Taxas anuais e de triênios, perfis das vítimas e meses.',descricao_en=f'{raw_count} original and {len(ids)-raw_count} relative measures, including calculation bases and conditions. Final SIM 2013–2024; Sinesp VDE 2015–2025, without filling missing data. Annual and three-year rates, victim profiles and months.'))
+ m['areas']=[a for a in m['areas']if a['id']!='seguranca'];m['areas'].append(dict(id='seguranca',nome='Segurança pública e violência',nome_en='Public safety and violence',descricao=f'{raw_count} medidas originais e {len(ids)-raw_count} relativas, incluindo bases de cálculo e condições. SIM definitivo {periodo_sim} e Sinesp VDE {periodo_sinesp}. Taxas anuais e de triênios, perfis das vítimas e meses.',descricao_en=f'{raw_count} original and {len(ids)-raw_count} relative measures, including calculation bases and conditions. Final SIM {periodo_sim} and Sinesp VDE {periodo_sinesp}. Annual and three-year rates, victim profiles and months.'))
  template=next(a for a in old['arquivos']if a['id']=='dicionario_json')
  def dict_item(id,fmt,path,label):m['arquivos'].append({**template,**registrar(saida,path,id,fmt),'id':id,'formato':fmt,'linhas':len(dictionary),'variaveis':None,'nome':label,'nome_en':label})
  m['dicionario']=dref;m['arquivos'].append({**template,**dref,'id':'dicionario_json','linhas':len(dictionary)})

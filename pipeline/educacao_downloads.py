@@ -17,7 +17,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from assistencia_utils import destino_isolado
-from downloads_enxuto import Enxuto, ler
+from downloads_enxuto import Enxuto, ler, validar_selecao_principal
 from downloads_navegacao import objetos, previa, referencia, registrar
 from painel_municipal import Painel, KEYS, qi, qs, sha
 from educacao import REDES, NOMES_REDE
@@ -33,13 +33,6 @@ class EnxutoEducacao(Enxuto):
     def exportar(self,*args,**kw):
         before=len(self.pending);super().exportar(*args,**kw)
         for item in self.pending[before:]:item["meta"]["rede"]=self.rede
-
-
-def validar_selecao_principal(colunas, dicionario, quantidade):
-    principais = [item['variavel'] for item in dicionario if item['arquivo_principal']]
-    if (len(colunas) != quantidade + len(KEYS) or len(principais) != len(colunas)
-            or set(principais) != set(colunas) or not set(KEYS).issubset(colunas)):
-        raise ValueError('A seleção principal declarada no dicionário diverge das colunas publicadas')
 
 
 def gerar(base,educacao,saida,stata,rscript,atualizar=False):

@@ -19,12 +19,13 @@ from automacao_contexto import Contexto
 
 
 class TestFontes(unittest.TestCase):
-    def test_download_educacao_aceita_selecao_principal_atual_e_confere_os_nomes(self):
-        from educacao_downloads import KEYS, validar_selecao_principal
+    def test_download_tematico_aceita_selecao_principal_atual_e_confere_os_nomes(self):
+        from downloads_enxuto import KEYS, validar_selecao_principal
 
         colunas = [*KEYS, *(f'variavel_{i}' for i in range(300))]
         dicionario = [{'variavel': nome, 'arquivo_principal': True} for nome in colunas]
         dicionario.append({'variavel': 'so_no_arquivo_tematico', 'arquivo_principal': False})
+        dicionario[1].pop('arquivo_principal')
         validar_selecao_principal(colunas, dicionario, 300)
 
         dicionario[0]['variavel'] = 'identificador_incorreto'
