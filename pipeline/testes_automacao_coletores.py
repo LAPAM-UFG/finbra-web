@@ -57,6 +57,95 @@ class TestFontes(unittest.TestCase):
             self.assertEqual(registro['sha256'], fonte.sha(destino))
             self.assertFalse(destino.with_suffix('.xlsx.parte').exists())
 
+    def test_sinesp_refaz_apenas_trecho_interrompido_da_mesma_edicao(self):
+        import seguranca_fontes as fonte
+
+        class RespostaInterrompida(Response):
+            @property
+            def content(self):
+                raise ChunkedEncodingError('leitura do trecho interrompida')
+
+        arquivo = io.BytesIO()
+        with zipfile.ZipFile(arquivo, 'w') as planilha:
+            planilha.writestr('xl/workbook.xml', '<workbook/>')
+        dados = arquivo.getvalue()
+        tamanho = len(dados)
+        meio = tamanho // 2 + 1
+
+        def trecho(inicio, fim, tipo=Response):
+            resposta = tipo()
+            resposta.status_code = 206
+            resposta.headers.update({'Content-Range': f'bytes {inicio}-{fim}/{tamanho}', 'ETag': '"edicao"'})
+            resposta._content = dados[inicio:fim + 1]
+            resposta._content_consumed = True
+            return resposta
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(fonte, 'TAMANHO_TRECHO', meio),
+            patch.object(fonte, 'sleep'),
+            patch.object(fonte.requests, 'get', side_effect=ChunkedEncodingError('transferência inteira interrompida')) as get,
+            patch.object(fonte.requests.Session, 'get', side_effect=[
+                trecho(0, meio - 1),
+                trecho(meio, tamanho - 1, RespostaInterrompida),
+                trecho(meio, tamanho - 1),
+            ]) as get_parcial,
+        ):
+            destino = Path(d) / 'bancovde-2025.xlsx'
+            fonte.baixar_planilha('https://www.gov.br/mj/planilha.xlsx', destino)
+            self.assertEqual(get.call_count, 3)
+            requisicoes = [chamada.kwargs['headers'] for chamada in get_parcial.call_args_list]
+            segundo = f'bytes={meio}-{tamanho - 1}'
+            self.assertEqual([h['Range'] for h in requisicoes], [f'bytes=0-{meio - 1}', segundo, segundo])
+            self.assertEqual([h.get('If-Range') for h in requisicoes], [None, '"edicao"', '"edicao"'])
+            self.assertEqual(destino.read_bytes(), dados)
+            self.assertFalse(destino.with_suffix('.xlsx.parte').exists())
+
+    def test_sinesp_recusa_trecho_de_outra_edicao_ou_fora_da_ordem(self):
+        import seguranca_fontes as fonte
+
+        def trecho(intervalo, etag):
+            resposta = Response()
+            resposta.headers.update({'Content-Range': intervalo, 'ETag': etag})
+            resposta._content = b'abc'
+            return resposta
+
+        casos = (
+            (trecho('bytes 3-5/6', '"nova"'), 'mudou durante a transferência'),
+            (trecho('bytes 0-2/6', '"edicao"'), 'fora da ordem'),
+        )
+        for resposta, mensagem in casos:
+            with (
+                self.subTest(mensagem=mensagem),
+                tempfile.TemporaryDirectory() as d,
+                patch.object(fonte, 'TAMANHO_TRECHO', 3),
+                patch.object(fonte, 'consultar', side_effect=[
+                    ChunkedEncodingError('transferência inteira interrompida'),
+                    trecho('bytes 0-2/6', '"edicao"'),
+                    resposta,
+                ]),
+            ):
+                destino = Path(d) / 'bancovde-2025.xlsx'
+                with self.assertRaisesRegex(ValueError, mensagem):
+                    fonte.baixar_planilha('https://www.gov.br/mj/planilha.xlsx', destino)
+                self.assertFalse(destino.exists())
+                self.assertFalse(destino.with_suffix('.xlsx.parte').exists())
+
+    def test_sinesp_recusa_planilha_com_crc_invalido(self):
+        import seguranca_fontes as fonte
+
+        arquivo = io.BytesIO()
+        with zipfile.ZipFile(arquivo, 'w') as planilha:
+            planilha.writestr('xl/workbook.xml', '<workbook/>')
+        resposta = Response()
+        resposta._content = arquivo.getvalue().replace(b'<workbook/>', b'<workboox/>')
+        with tempfile.TemporaryDirectory() as d, patch.object(fonte, 'consultar', return_value=resposta):
+            destino = Path(d) / 'bancovde-2025.xlsx'
+            with self.assertRaisesRegex(ValueError, 'Planilha Sinesp inválida ou incompleta'):
+                fonte.baixar_planilha('https://www.gov.br/mj/planilha.xlsx', destino)
+            self.assertFalse(destino.exists())
+            self.assertFalse(destino.with_suffix('.xlsx.parte').exists())
+
     def test_listagem_datasus_reabre_sessao_apos_timeout(self):
         import automacao_saude
 
