@@ -64,11 +64,15 @@ class TestFontes(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             falha = ChunkedEncodingError('leitura interrompida')
+            destino = Path(d) / 'sinesp' / 'bancovde-2025.xlsx'
+            destino.parent.mkdir()
+            with zipfile.ZipFile(destino, 'w') as anterior:
+                anterior.writestr('xl/workbook.xml', '<edicaoAnterior/>')
             with patch.object(fonte, 'sleep'), patch.object(fonte.requests, 'get', side_effect=[pagina, falha, planilha]) as get:
-                fonte.adquirir(d)
+                fonte.adquirir(d, revalidar=True)
             edicao = json.loads((Path(d) / 'sinesp_fontes.json').read_bytes())
             registro, = edicao['arquivos']
-            destino = Path(d) / registro['arquivo']
+            self.assertEqual(Path(d) / registro['arquivo'], destino)
             self.assertEqual([chamada.args[0] for chamada in get.call_args_list], [fonte.PAGINA, url, url])
             self.assertEqual(destino.read_bytes(), arquivo.getvalue())
             self.assertEqual(registro['sha256'], fonte.sha(destino))

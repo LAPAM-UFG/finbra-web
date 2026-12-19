@@ -105,7 +105,8 @@ def baixar_planilha(url, destino):
         temporario.unlink(missing_ok=True)
 
 
-def adquirir(fontes):
+def adquirir(fontes, *, revalidar=False):
+ """Reconsulta os arquivos oficiais quando a rotina precisa verificar retificações."""
  root=Path(fontes).resolve();root.mkdir(parents=True,exist_ok=True)
  r=consultar(PAGINA,timeout=90);(root/'sinesp_pagina.html').write_bytes(r.content)
  links=Links();links.feed(r.text)
@@ -113,7 +114,7 @@ def adquirir(fontes):
  assert urls,'Nenhum arquivo anual na página oficial'
  def fetch(url):
   ano=int(re.search(r'bancovde-(20\d{2})',url)[1]);p=root/'sinesp'/f'bancovde-{ano}.xlsx';p.parent.mkdir(exist_ok=True)
-  if not p.exists():
+  if revalidar or not p.exists():
    baixar_planilha(url,p)
   return dict(ano=ano,arquivo=p.relative_to(root).as_posix(),url=url,bytes=p.stat().st_size,sha256=sha(p))
  with ThreadPoolExecutor(max_workers=3)as pool:refs=list(pool.map(fetch,urls))
