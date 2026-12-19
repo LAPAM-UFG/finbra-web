@@ -32,6 +32,22 @@ class TestFontes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'diverge das colunas publicadas'):
             validar_selecao_principal(colunas, dicionario, 300)
 
+    def test_mobilidade_preserva_ids_de_combustivel_depois_da_curadoria(self):
+        from mobilidade import ids_combustivel, normalizar_combustivel
+
+        publicados = [
+            {'id': 'mob_cb_03', 'nome': 'Combustível: Álcool ou gasolina', 'categoria_original': 'ALCOOL/GASOLINA'},
+            {'id': 'mob_cb_18', 'nome': 'Combustível: Gasolina'},
+            {'id': 'mob_cb_total', 'nome': 'Veículos no cadastro de combustível'},
+        ]
+        rotulos = [normalizar_combustivel(x) for x in ['Álcool / Gasolina', 'GASOLINA', 'HIDROGÊNIO']]
+        esperado = {'ALCOOL/GASOLINA': 'mob_cb_03', 'GASOLINA': 'mob_cb_18', 'HIDROGENIO': 'mob_cb_19'}
+        self.assertEqual(ids_combustivel(rotulos, publicados), esperado)
+
+        publicados.append({'id': 'mob_cb_20', 'nome': 'Combustível: Gasolina', 'categoria_original': 'GASOLINA'})
+        with self.assertRaisesRegex(ValueError, 'Categoria de combustível ambígua'):
+            ids_combustivel(rotulos, publicados)
+
     def test_sinesp_refaz_download_interrompido_e_grava_apenas_planilha_integra(self):
         import seguranca_fontes as fonte
 

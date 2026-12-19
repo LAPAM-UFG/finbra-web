@@ -42,6 +42,30 @@ def correspondencias(g):
   key=(item['uf'],chave(item['nome_senatran']));assert key not in by or by[key]==item['cod_ibge'];by[key]=item['cod_ibge']
  return by
 
+
+def normalizar_combustivel(rotulo):
+    return ' '.join(norm(rotulo).upper().split()).replace(' /', '/').replace('/ ', '/')
+
+
+def ids_combustivel(rotulos, publicados):
+    ids = {}
+    for indicador in publicados:
+        codigo = indicador['id']
+        if not re.fullmatch(r'mob_cb_\d+', codigo):
+            continue
+        original = indicador.get('categoria_original') or indicador['nome'].partition(': ')[2]
+        rotulo = normalizar_combustivel(original)
+        if not rotulo or rotulo in ids:
+            raise ValueError(f'Categoria de combustível ambígua no catálogo publicado: {original}')
+        ids[rotulo] = codigo
+    proximo = max((int(codigo.rsplit('_', 1)[1]) for codigo in ids.values()), default=-1) + 1
+    for rotulo in rotulos:
+        if rotulo not in ids:
+            ids[rotulo] = f'mob_cb_{proximo:02d}'
+            proximo += 1
+    return ids
+
+
 def gerar(fontes,saida):
  fontes=Path(fontes).resolve();saida=Path(saida).resolve()
  if saida==fontes or saida.is_relative_to(fontes)or fontes.is_relative_to(saida):raise ValueError('Destino sobreposto à origem')
@@ -53,7 +77,7 @@ def gerar(fontes,saida):
  frames={};pend=[]
  for ref in sn['arquivos']:
   b=(fontes/ref['arquivo']).read_bytes();assert sha(b)==ref['sha256'];x=pd.read_parquet(fontes/ref['arquivo']);x['cod_ibge']=[lookup.get((u,chave(n)))for u,n in zip(x.uf,x.municipio)]
-  if ref['tipo']=='combustivel':x['combustivel']=x['combustivel'].map(lambda s:' '.join(norm(s).upper().split()).replace(' /','/').replace('/ ','/'))
+  if ref['tipo']=='combustivel':x['combustivel']=x['combustivel'].map(normalizar_combustivel)
   for u,n in x.loc[x.cod_ibge.isna(),['uf','municipio']].drop_duplicates().itertuples(index=False,name=None):
    if chave(n)not in ['municipionaoinformado','naoinformado']:pend.append([ref['ano'],ref['tipo'],u,n])
   frames[(ref['ano'],ref['tipo'])]=x
@@ -66,16 +90,14 @@ def gerar(fontes,saida):
   defs.append(dict(id=id,nome=nome,nome_en=nome,familia=familia,unidade=unidade,fonte=fonte,fonte_nome='Senatran / Renavam'if fonte=='senatran'else'Ministério da Saúde · SIM'if fonte=='sim'else'SVS/MS · população residente (IBGE)',fonte_url=SENATRAN if fonte=='senatran'else SIM if fonte=='sim'else POP,descricao=texto,anos=ANOS if fonte!='sim'else sm['anos']))
  for _,(id,nome)in TIPOS.items():add('mob_'+id,nome,'frota')
  for id,nome in [('motos','Motocicletas e motonetas'),('onibus_total','Ônibus e micro-ônibus'),('carga','Caminhões e caminhões-tratores')]:add('mob_'+id,nome,'frota',descricao=nome+'. Soma das categorias indicadas, já incluídas na frota total; não somar novamente com seus componentes.')
- fuel_ids={}
+ publicados=[]
  previous=fontes/'gold/mobilidade/manifesto.json'
  if previous.is_file():
   ref=json.loads(previous.read_bytes())['catalogo'];raw=(fontes/ref['caminho']).read_bytes()
   assert sha(raw)==ref['sha256']
   cat=json.loads(gzip.decompress(raw))
-  fuel_ids={i['nome'].split(': ',1)[1]:i['id']for i in cat['indicadores']if re.fullmatch(r'mob_cb_\d+',i['id'])}
- next_id=max((int(v.rsplit('_',1)[1])for v in fuel_ids.values()),default=-1)+1
- for label in fuels:
-  if label not in fuel_ids:fuel_ids[label]=f'mob_cb_{next_id:02d}';next_id+=1
+  publicados=cat['indicadores']
+ fuel_ids=ids_combustivel(fuels,publicados)
  for label,id in fuel_ids.items():add(id,'Combustível: '+label,'combustiveis',descricao='Categoria do cadastro de combustível da Senatran, normalizada apenas em acentuação, caixa e espaços: '+label+'. Quando a categoria existe no ano, sua ausência na tabela de frequências de um município presente representa zero. Categorias não observadas em nenhum município no ano e municípios não retornados permanecem indisponíveis.')
  add('mob_cb_total','Veículos no cadastro de combustível','combustiveis')
  add('mob_eletrificados','Categorias elétricas e híbridas cadastradas','combustiveis',descricao='Soma das categorias de combustível cujo nome contém ELÉTRICO, incluindo combinações híbridas e fonte interna/externa. Não identifica autonomia, tecnologia de recarga ou consumo. A classificação é a do registro, não uma reclassificação por modelo.')
@@ -88,7 +110,7 @@ def gerar(fontes,saida):
   assert perfis['ok']
   for id,v in FROTA_PERFIS.items():add(id,v['nome'],v['familia'],descricao=v['descricao'])
  for id,v in SIM_PERFIS.items():add(id,v['nome'],v['familia'],'óbitos','sim',v['descricao']+' Mesma base: óbitos não fetais de moradores, causa básica V01–V89, ano do óbito.')
- idx={i['id']:j for j,i in enumerate(defs)};a=np.full((13,len(grupos),len(defs)),np.nan);c=np.full(a.shape,2,dtype='int8');residuos={}
+ idx={i['id']:j for j,i in enumerate(defs)};a=np.full((len(ANOS),len(grupos),len(defs)),np.nan);c=np.full(a.shape,2,dtype='int8');residuos={}
  def put(y,id,series):
   j=idx[id]
   for key,value in series.items():
@@ -159,7 +181,7 @@ def gerar(fontes,saida):
  razao('trab_sim_pct','mob_ob_trab_sim','mob_ob_trab_info',100,'Acidente de trabalho: sim, entre respostas conhecidas','Work-related accident: yes among known responses','%','Acidente de trabalho no registro')
  # Os mesmos valores e componentes são usados no painel e nas comparações.
  groups={key:[j for j,m in enumerate(municipios)if key==str(m[0])or key==m[2]or key=='BR'or key=='I:'+m[3]or key=='T:'+m[4]]for key,t in g['territorios'].items()if t['nivel']in ['M','UF','BR','imediata','intermediaria']}
- dv=np.full((13,len(grupos),len(quadros)),np.nan);dc=np.full(dv.shape,2,dtype='int8');dn=dv.copy();dd=dv.copy();dq=np.zeros(dv.shape,dtype='int16')
+ dv=np.full((len(ANOS),len(grupos),len(quadros)),np.nan);dc=np.full(dv.shape,2,dtype='int8');dn=dv.copy();dd=dv.copy();dq=np.zeros(dv.shape,dtype='int16')
  for j,q in enumerate(quadros):
   for key in grupos:
    s=q.grupo_territorio(key,groups[key],municipio=len(key)==7)
