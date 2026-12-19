@@ -121,6 +121,29 @@ def conectar() -> duckdb.DuckDBPyConnection:
     return con
 
 
+def tabelas_populacao(arquivo, membros):
+    """Escolhe uma edição quando o ZIP da SVS traz revisões da mesma tabela."""
+    tabelas = [nome for nome in membros if nome.lower().endswith('.dbf')]
+    if not tabelas:
+        raise ValueError(f'Arquivo de população sem tabela DBF: {arquivo.name}')
+    if len(tabelas) == 1:
+        return tabelas
+
+    referencia = re.fullmatch(r'POPSBR(\d{2})\.zip', arquivo.name, re.I)
+    if referencia is None:
+        return tabelas
+    edicoes = {}
+    for nome in tabelas:
+        tabela = re.fullmatch(rf'POP{referencia[1]}(?:_(\d{{2}}(?:0[1-9]|1[0-2])))?\.dbf', Path(nome).name, re.I)
+        if tabela is None:
+            return tabelas
+        revisao = int(tabela[1] or 0)
+        if revisao in edicoes:
+            raise ValueError(f'Edição de população ambígua em {arquivo.name}: {nome}')
+        edicoes[revisao] = nome
+    return [edicoes[max(edicoes)]]
+
+
 def populacao(con, brutos: Path):
     """Estimativas da SVS/MS (IBGE/POPSVS/POPSBRAA.zip): município (7 dígitos) × sexo × idade simples (0–80+)."""
     # importado aqui: o gold.py lê fonte_saude deste módulo sem precisar do pyreaddbc
@@ -130,17 +153,25 @@ def populacao(con, brutos: Path):
     with tempfile.TemporaryDirectory() as tmp:
         for z in sorted((brutos / "IBGE" / "POPSVS").glob("*.zip")):
             with zipfile.ZipFile(z) as arq:
-                for nome in arq.namelist():
-                    if nome.lower().endswith(".dbf"):
-                        arq.extract(nome, tmp)
-                        t = ler_dbf(Path(tmp) / nome)
-                        # os nomes das colunas vêm em minúsculas em alguns anos (2025)
-                        partes.append(t.rename_columns([c.upper() for c in t.column_names]))
+                for nome in tabelas_populacao(z, arq.namelist()):
+                    arq.extract(nome, tmp)
+                    t = ler_dbf(Path(tmp) / nome)
+                    # Os nomes das colunas vêm em minúsculas em alguns anos.
+                    partes.append(t.rename_columns([c.upper() for c in t.column_names]))
+                    print(f'População SVS em {z.name}/{nome}', flush=True)
     con.register("pop_bruta", pa.concat_tables(partes, promote_options="default"))
+    con.execute("""
+        CREATE OR REPLACE TEMP VIEW pop_chaves AS
+        SELECT TRY_CAST(ANO AS INTEGER) AS ano, TRY_CAST(COD_MUN AS INTEGER) AS cod_ibge, SEXO AS sexo,
+               TRY_CAST(IDADE AS INTEGER) AS idade, TRY_CAST(POP AS BIGINT) AS pop
+        FROM pop_bruta""")
+    repetida = con.execute("""
+        SELECT ano, cod_ibge, sexo, idade
+        FROM pop_chaves GROUP BY ALL HAVING count(*) > 1 LIMIT 1""").fetchone()
+    if repetida:
+        raise ValueError(f'Estimativa repetida para ano, município, sexo e idade: {repetida}')
     con.execute(f"""
         CREATE OR REPLACE TABLE populacao AS
-        WITH p AS (SELECT TRY_CAST(ANO AS INTEGER) AS ano, TRY_CAST(COD_MUN AS INTEGER) AS cod_ibge, SEXO AS sexo,
-                          TRY_CAST(IDADE AS INTEGER) AS idade, TRY_CAST(POP AS BIGINT) AS pop FROM pop_bruta)
         SELECT ano, cod_ibge, cod_ibge // 10 AS municipio, cod_ibge // 100000 AS uf,
                sum(pop) AS populacao,
                sum(pop) FILTER (WHERE sexo = '1') AS pop_homens,
@@ -153,7 +184,7 @@ def populacao(con, brutos: Path):
                sum(pop) FILTER (WHERE sexo = '2' AND idade BETWEEN 25 AND 64) AS pop_mulheres_25_64,
                sum(pop) FILTER (WHERE sexo = '2' AND idade BETWEEN 50 AND 69) AS pop_mulheres_50_69,
                sum(pop) FILTER (WHERE sexo = '2' AND idade BETWEEN 50 AND 74) AS pop_mulheres_50_74
-        FROM p GROUP BY ALL ORDER BY ano, cod_ibge""")
+        FROM pop_chaves GROUP BY ALL ORDER BY ano, cod_ibge""")
     con.execute(f"COPY populacao TO '{GOLD_S / 'populacao.parquet'}' (FORMAT parquet, COMPRESSION zstd)")
     print("populacao:", con.sql("SELECT min(ano), max(ano), count(*), sum(populacao) FILTER (WHERE ano = 2024) FROM populacao").fetchall()[0])
 

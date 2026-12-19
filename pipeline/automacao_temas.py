@@ -143,14 +143,15 @@ def educacao(ctx):
 def seguranca(ctx):
     import seguranca_fontes as f
     import seguranca_sinesp as n
-    ctx.preparar_painel('seguranca')
+    downloads = ctx.preparar_painel('seguranca')
+    populacao = next(a['sha256'] for a in downloads['arquivos'] if a['id'] == 'painel_brasil_parquet')
     # Catálogo público e arquivos estaduais; nenhum registro individual.
     if (ctx.fontes/'sinesp_fontes.json').exists():
         for r in ler(ctx.fontes/'sinesp_fontes.json')['arquivos']:
             ctx.obter_oficial(r['url'],r['arquivo'])
     f.adquirir(ctx.fontes);meta=ler(ctx.fontes/'sinesp_fontes.json')
     sim_publicado(ctx,'seguranca')
-    changed=ctx.mudou(dict(sinesp=fatos(meta['arquivos']),sim=sha(ctx.fontes/'sim_seguranca.parquet')),codigo=('seguranca.py','seguranca_sinesp.py','seguranca_definicoes.py','seguranca_municipios.json','mobilidade_municipios.json'))
+    changed=ctx.mudou(dict(sinesp=fatos(meta['arquivos']),sim=sha(ctx.fontes/'sim_seguranca.parquet'),populacao=populacao),codigo=('seguranca.py','seguranca_sinesp.py','seguranca_definicoes.py','seguranca_municipios.json','mobilidade_municipios.json'))
     if changed:
         n.gerar(ctx.fontes);sim_publicado(ctx,'seguranca');construir(ctx,'seguranca')
     guardar(ctx,['sinesp_fontes.json','sinesp_normalizado.json','sinesp_anual.parquet','sinesp_mensal.parquet',*[r['arquivo']for r in meta['arquivos']]])
@@ -177,7 +178,8 @@ def mobilidade(ctx):
     from datetime import datetime
     from zoneinfo import ZoneInfo
     from atualizacao_fontes import HTTP
-    ctx.preparar_painel('mobilidade')
+    downloads = ctx.preparar_painel('mobilidade')
+    populacao = next(a['sha256'] for a in downloads['arquivos'] if a['id'] == 'painel_brasil_parquet')
     # Só retratos de dezembro publicados; a página corrente não implica ano fechado.
     years=list(range(2013,datetime.now(ZoneInfo('America/Sao_Paulo')).year))
     for y in years:
@@ -198,7 +200,7 @@ def mobilidade(ctx):
     f.adquirir(ctx.fontes);pf.adquirir(ctx.fontes)
     refs=ler(ctx.fontes/'senatran.json')['arquivos']+ler(ctx.fontes/'senatran_perfis.json')['arquivos']
     sim_publicado(ctx,'mobilidade')
-    changed=ctx.mudou(dict(senatran=fatos(refs),sim=sha(ctx.fontes/'sim_normalizado.parquet')),codigo=('mobilidade.py','mobilidade_perfis.py','mobilidade_normalizar.py','mobilidade_municipios.json'))
+    changed=ctx.mudou(dict(senatran=fatos(refs),sim=sha(ctx.fontes/'sim_normalizado.parquet'),populacao=populacao),codigo=('mobilidade.py','mobilidade_perfis.py','mobilidade_normalizar.py','mobilidade_municipios.json'))
     if changed:n.normalizar(ctx.fontes);p.normalizar(ctx.fontes);sim_publicado(ctx,'mobilidade');construir(ctx,'mobilidade')
     guardar(ctx,['senatran.json','senatran_perfis.json','normalizados.json','normalizados_perfis.json',*[r['arquivo']for r in refs],*[r['arquivo']for r in ler(ctx.fontes/'normalizados.json')['arquivos']],*[r['arquivo']for r in ler(ctx.fontes/'normalizados_perfis.json')['arquivos']]])
     return changed

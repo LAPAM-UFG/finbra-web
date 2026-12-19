@@ -259,6 +259,36 @@ class TestFontes(unittest.TestCase):
             pd.DataFrame(dict(ano=[2025],municipio=[1])).to_parquet(b,index=False)
             with self.assertRaisesRegex(ValueError,'colunas perdidas'):mesclar(a,b)
 
+    def test_populacao_svs_usa_uma_edicao_e_recusa_estratos_duplicados(self):
+        import pyarrow as pa
+        import saude
+
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            fonte = raiz / 'IBGE/POPSVS'
+            fonte.mkdir(parents=True)
+            zip2025 = fonte / 'POPSBR25.zip'
+
+            def gravar(*membros):
+                with zipfile.ZipFile(zip2025, 'w') as arq:
+                    for nome in membros:
+                        arq.writestr(nome, nome)
+
+            atual = pa.table(dict(cod_mun=['5208707', '5208707'], ano=['2025', '2025'],
+                                  sexo=['1', '2'], idade=['35', '35'], pop=['12', '14']))
+            gravar('POP25.dbf', 'POP25_2510.dbf')
+            with patch.object(saude, 'GOLD_S', raiz), patch('saude_micro.ler_dbf', return_value=atual) as ler_dbf:
+                with saude.conectar() as con:
+                    saude.populacao(con, raiz)
+                    self.assertEqual(con.execute('SELECT ano, populacao, pop_homens FROM populacao').fetchone(),
+                                     (2025, 26, 12))
+                self.assertEqual([c.args[0].name for c in ler_dbf.call_args_list], ['POP25_2510.dbf'])
+
+            gravar('parte-a.dbf', 'parte-b.dbf')
+            with patch.object(saude, 'GOLD_S', raiz), patch('saude_micro.ler_dbf', return_value=atual):
+                with saude.conectar() as con, self.assertRaisesRegex(ValueError, 'Estimativa repetida'):
+                    saude.populacao(con, raiz)
+
     def test_mescla_fetal_explica_zero_so_com_arquivo_nacional_e_municipio_identificado(self):
         from config import UF_POR_CODIGO
 
