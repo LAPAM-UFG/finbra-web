@@ -162,7 +162,9 @@ def saude(ctx):
         p.unlink() # somente o arquivo efêmero recém-baixado desta rotina
     parsed=ctx.raiz/'processado';ctx.executar('automacao_saude.py','processar','--base',ctx.base,'--saida',parsed,'--micro',micro,'--brutos',raw,'--sia',ctx.raiz/'sia','--fontes',*fontes,data_dir=ctx.base)
     for source in fontes:
-        for name in ARQUIVOS[source]:mesclar(ctx.base/f'gold/saude/{name}.parquet',parsed/f'{name}.parquet')
+        for name in ARQUIVOS[source]:
+            cadastro = ctx.base / 'silver/entes.parquet' if name == 'obitos_fetais' else None
+            mesclar(ctx.base/f'gold/saude/{name}.parquet', parsed/f'{name}.parquet', cadastro_obitos_fetais=cadastro)
     ctx.executar('automacao_saude.py','recompor','--base',ctx.base,'--fontes',*fontes,data_dir=ctx.base)
     if 'sim'in fontes:
         ctx.preparar_painel()
@@ -178,10 +180,31 @@ def saude(ctx):
     return True
 
 
-def mesclar(old,new,coluna='ano'):
+def completar_obitos_fetais(antes, novos, cadastro):
+    """Explicita a contagem zero em retificações do arquivo anual nacional do SIM."""
+    ufs = novos.loc[novos.uf.isin(UF_POR_CODIGO)].groupby('ano').uf.nunique()
+    anos_nacionais = ufs.index[ufs.eq(len(UF_POR_CODIGO))]
+    entes = pd.read_parquet(cadastro, columns=['cod_ibge'], filters=[('esfera', '=', 'M')])
+    municipios = entes.cod_ibge // 10
+    chaves = ['ano', 'municipio']
+    anteriores = antes.loc[antes.ano.isin(anos_nacionais) & antes.municipio.isin(municipios)]
+    revisao = anteriores.merge(novos[chaves], on=chaves, how='left', indicator=True)
+    zeros = revisao.loc[revisao['_merge'].eq('left_only')].drop(columns='_merge')
+    if zeros.empty:
+        return novos
+    # O arquivo DOFET completo só tem linhas para as ocorrências registradas.
+    zeros['obitos_fetais'] = 0
+    print(json.dumps({'arquivo': 'obitos_fetais.parquet', 'municipios_ano_sem_registros': len(zeros),
+                      'anos': sorted(zeros.ano.unique().tolist())}), flush=True)
+    return pd.concat([novos, zeros], ignore_index=True)
+
+
+def mesclar(old,new,coluna='ano', *, cadastro_obitos_fetais=None):
     """Substitui somente anos completos; uma coluna histórica nunca desaparece."""
     a=pd.read_parquet(old);b=pd.read_parquet(new)
     if b.empty or not set(a.columns)<=set(b.columns):raise ValueError('Agregado vazio ou com colunas perdidas: '+str(new))
+    if cadastro_obitos_fetais is not None:
+        b = completar_obitos_fetais(a, b, cadastro_obitos_fetais)
     years=set(b[coluna].unique());out=pd.concat([a[~a[coluna].isin(years)],b],ignore_index=True)
     tmp=old.with_suffix('.novo.parquet');out.to_parquet(tmp,index=False,compression='zstd');os.replace(tmp,old)
 

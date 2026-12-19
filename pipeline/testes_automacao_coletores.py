@@ -242,6 +242,39 @@ class TestFontes(unittest.TestCase):
             pd.DataFrame(dict(ano=[2025],municipio=[1])).to_parquet(b,index=False)
             with self.assertRaisesRegex(ValueError,'colunas perdidas'):mesclar(a,b)
 
+    def test_mescla_fetal_explica_zero_so_com_arquivo_nacional_e_municipio_identificado(self):
+        from config import UF_POR_CODIGO
+
+        municipio = 521540
+        anterior = pd.DataFrame(dict(ano=[2024, 2025], municipio=[municipio, municipio], uf=[52, 52], obitos_fetais=[2, 1]))
+        nacional = pd.DataFrame([
+            dict(ano=2025, municipio=uf * 10000 + 1, uf=uf, obitos_fetais=10) for uf in UF_POR_CODIGO
+        ])
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            antes, agregado, coleta, cadastro = (raiz / f'{nome}.parquet' for nome in ('antes', 'agregado', 'coleta', 'entes'))
+            anterior.to_parquet(antes, index=False)
+            casos = (
+                (nacional, municipio * 10 + 7, True),
+                (nacional[nacional.uf != 11], municipio * 10 + 7, False),
+                (nacional, 5208707, False),
+            )
+            for dados, cod_ibge, esperado in casos:
+                with self.subTest(ufs=dados.uf.nunique(), codigo=cod_ibge):
+                    anterior.to_parquet(agregado, index=False)
+                    dados.to_parquet(coleta, index=False)
+                    pd.DataFrame(dict(cod_ibge=[cod_ibge], esfera=['M'])).to_parquet(cadastro, index=False)
+                    mesclar(agregado, coleta, cadastro_obitos_fetais=cadastro)
+                    resultado = pd.read_parquet(agregado)
+                    retificado = resultado.loc[resultado.municipio.eq(municipio)].set_index('ano').obitos_fetais.to_dict()
+                    if esperado:
+                        self.assertEqual(retificado, {2024: 2, 2025: 0})
+                        self.assertEqual(perdas(antes, agregado, ['ano', 'municipio']), 0)
+                    else:
+                        self.assertEqual(retificado, {2024: 2})
+                        with self.assertRaisesRegex(ValueError, 'perderam valores'):
+                            perdas(antes, agregado, ['ano', 'municipio'])
+
     def test_guarda_recusa_perda_de_celula_e_de_coluna(self):
         with tempfile.TemporaryDirectory()as d:
             a,b=Path(d)/'a.parquet',Path(d)/'b.parquet'

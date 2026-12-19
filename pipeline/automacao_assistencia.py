@@ -44,7 +44,7 @@ def justificar_indisponibilidade_cadunico(base, resolver):
             and por_mes.get(competencia_atual) == (None, condicao)
         ):
             return dict(
-                motivo='A nova competência do Cadastro Único está indisponível na fonte; o mês anterior consta no histórico',
+                motivo='O Cadastro Único registrou a nova competência como indisponível. O mês anterior consta no histórico.',
                 competencia_anterior=competencia_anterior, competencia_atual=competencia_atual,
                 condicao=condicao, fonte_sha256=ref['sha256'],
             )
