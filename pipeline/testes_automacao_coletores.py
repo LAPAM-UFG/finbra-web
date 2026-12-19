@@ -5,10 +5,13 @@ import tempfile
 import types
 import unittest
 import zipfile
+from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+from requests import Response
+from requests.exceptions import ChunkedEncodingError
 
 from automacao_saude import completos,UFS,mesclar
 from automacao_derivados import perdas
@@ -16,6 +19,47 @@ from automacao_contexto import Contexto
 
 
 class TestFontes(unittest.TestCase):
+    def test_sinesp_refaz_download_interrompido_e_grava_apenas_planilha_integra(self):
+        import seguranca_fontes as fonte
+
+        url = 'https://www.gov.br/mj/bancovde-2025.xlsx/@@download/file'
+        pagina = Response()
+        pagina.status_code = 200
+        pagina._content = f'<a href="{url}">2025</a>'.encode()
+        arquivo = io.BytesIO()
+        with zipfile.ZipFile(arquivo, 'w') as planilha:
+            planilha.writestr('xl/workbook.xml', '<workbook/>')
+        planilha = Response()
+        planilha.status_code = 200
+        planilha._content = arquivo.getvalue()
+
+        with tempfile.TemporaryDirectory() as d:
+            falha = ChunkedEncodingError('leitura interrompida')
+            with patch.object(fonte, 'sleep'), patch.object(fonte.requests, 'get', side_effect=[pagina, falha, planilha]) as get:
+                fonte.adquirir(d)
+            edicao = json.loads((Path(d) / 'sinesp_fontes.json').read_bytes())
+            registro, = edicao['arquivos']
+            destino = Path(d) / registro['arquivo']
+            self.assertEqual([chamada.args[0] for chamada in get.call_args_list], [fonte.PAGINA, url, url])
+            self.assertEqual(destino.read_bytes(), arquivo.getvalue())
+            self.assertEqual(registro['sha256'], fonte.sha(destino))
+            self.assertFalse(destino.with_suffix('.xlsx.parte').exists())
+
+    def test_listagem_datasus_reabre_sessao_apos_timeout(self):
+        import automacao_saude
+
+        pasta = 'SIM/CID10/DORES'
+        nome = pasta + '/DOGO2025.dbc'
+        sessao = types.SimpleNamespace()
+        with (
+            patch.object(automacao_saude, 'sleep'),
+            patch('saude_baixar.conectar', side_effect=[TimeoutError(), nullcontext(sessao)]) as conectar,
+            patch('saude_baixar.arquivos', return_value=[(nome, 123)]) as arquivos,
+        ):
+            self.assertEqual(automacao_saude.listar(pasta), [dict(arquivo=nome, bytes=123)])
+        self.assertEqual(conectar.call_count, 2)
+        arquivos.assert_called_once_with(sessao, pasta, False)
+
     def test_user_agent_fns_preserva_validacao_condicional_e_hash(self):
         class Response:
             def __init__(self,status):self.status_code=status;self.headers={'Content-Length':'3','ETag':'"edicao"'}

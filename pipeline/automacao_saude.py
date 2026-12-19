@@ -8,6 +8,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from time import sleep
 from zoneinfo import ZoneInfo
 
 import duckdb
@@ -42,13 +43,17 @@ ARQUIVOS={'sim':['obitos','obitos_fetais'],'sinasc':['nascimentos'],'populacao_s
 
 
 def listar(pasta):
-    from saude_baixar import conectar,arquivos
-    ftp=conectar()
-    try:
-        refs=[]
-        for path,size in arquivos(ftp,pasta,False):refs.append(dict(arquivo=caminho_relativo(path),bytes=size))
-        return refs
-    finally:ftp.quit()
+    from saude_baixar import arquivos, conectar
+
+    for tentativa in range(3):
+        try:
+            with conectar() as ftp:
+                return [dict(arquivo=caminho_relativo(path), bytes=size)
+                        for path, size in arquivos(ftp, pasta, False)]
+        except (TimeoutError, ConnectionError, EOFError, ftplib.error_temp):
+            if tentativa == 2:
+                raise
+            sleep(2 ** tentativa)
 
 
 def completos(refs,fonte,ultimo,ano_fechado,primeira=False):
