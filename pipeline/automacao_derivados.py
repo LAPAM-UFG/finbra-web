@@ -122,7 +122,12 @@ def perdas(old,new,keys,justificar=None):
                         proof=justificar(before,after,col)if justificar else None
                         if proof:aceitas+=1
                         else:recusadas+=1
-                        missing[col]=dict(antes=before[col],depois=after.get(col),condicao_antes=before.get(col+'_cond'),condicao_depois=after.get(col+'_cond'),**({'justificativa':proof}if proof else {}))
+                        missing[col]=dict(
+                            antes=before[col],depois=after.get(col),
+                            condicao_antes=before.get(col+'_cond',before.get(col+'_condicao')),
+                            condicao_depois=after.get(col+'_cond',after.get(col+'_condicao')),
+                            **({'justificativa':proof}if proof else {}),
+                        )
                     if len(rows)<20:rows.append(dict(chaves={key:before[key]for key in keys},perdas=missing))
             salvar_json(Path(new).with_name('auditoria_perdas_'+Path(new).stem+'.json'),dict(ok=not recusadas,linhas_afetadas=n,celulas_justificadas=aceitas,celulas_recusadas=recusadas,amostra_limitada=n>20,linhas=rows))
             if recusadas:raise ValueError(f'{n} linhas perderam valores publicados: {new}')
@@ -137,13 +142,19 @@ def cobertura_downloads(publicado,base,snap,root,contexts=()):
     before={a['id']:a for a in old['arquivos']if a['formato']=='parquet'and not a.get('uf')and a['tipo']in ('painel','area')}
     after={a['id']:a for a in new['arquivos']if a['formato']=='parquet'and not a.get('uf')and a['tipo']in ('painel','area')}
     if not set(before)<=set(after):raise ValueError('Conjunto de download publicado desapareceu')
+    justificar_cadunico = None
+    if any(ctx.rotina.id=='assistencia' for ctx in contexts):
+        from automacao_assistencia import justificar_indisponibilidade_cadunico
+        justificar_cadunico = justificar_indisponibilidade_cadunico(base, resolver)
     checked=[]
     for id,a in before.items():
         b=after[id]
         if a['sha256']==b['sha256']:continue
         ap=resolver.obter(a['caminho'],a);bp=resolver.obter(b['caminho'],b)
         justificar=None
-        if id=='painel_energia_parquet':
+        if id in ('painel_brasil_parquet', 'painel_assistencia_parquet'):
+            justificar = justificar_cadunico
+        elif id=='painel_energia_parquet':
             energia=next((ctx for ctx in contexts if ctx.rotina.id=='energia'and getattr(ctx,'painel',None)),None)
             if energia:
                 from automacao_energia import projetos_compartilhados

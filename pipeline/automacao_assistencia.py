@@ -14,6 +14,45 @@ from assistencia_utils import salvar_json
 from automacao_temas import guardar,ler
 
 
+def justificar_indisponibilidade_cadunico(base, resolver):
+    """Reconhece a competência oficial nova com indisponibilidade registrada no histórico."""
+    ref = ler(base / 'gold/manifesto.json')['fontes']['assistencia']['arquivos']['cadunico']
+    parquet = resolver.obter(ref['caminho'], ref)
+
+    def justificar(antes, depois, coluna):
+        if not coluna.startswith('soc_cad_') or antes.get(coluna) is None or depois.get(coluna) is not None:
+            return None
+        ano, municipio = depois.get('ano'), str(depois.get('cod_ibge'))
+        mes_anterior, mes_atual = antes.get(coluna + '_mes'), depois.get(coluna + '_mes')
+        condicao = depois.get(coluna + '_condicao')
+        if (
+            ano != antes.get('ano') or not isinstance(ano, int) or not municipio.isdigit()
+            or not isinstance(mes_anterior, int) or not isinstance(mes_atual, int) or not 1 <= mes_anterior < mes_atual <= 12
+            or condicao not in ('suprimido', 'protegido_ou_ausente')
+        ):
+            return None
+
+        competencia_anterior, competencia_atual = 100 * ano + mes_anterior, 100 * ano + mes_atual
+        registros = pq.read_table(parquet, columns=['competencia', 'valor', 'condicao'], filters=[
+            ('nivel', '=', 'M'), ('cod_ibge', '=', int(municipio)), ('indicador', '=', coluna.removeprefix('soc_')),
+            ('competencia', 'in', [competencia_anterior, competencia_atual]),
+        ]).to_pylist()
+        por_mes = {r['competencia']: (r['valor'], r['condicao']) for r in registros}
+        anterior = por_mes.get(competencia_anterior)
+        if (
+            len(registros) == 2 and anterior is not None and anterior[0] == antes[coluna]
+            and por_mes.get(competencia_atual) == (None, condicao)
+        ):
+            return dict(
+                motivo='A nova competência do Cadastro Único está indisponível na fonte; o mês anterior consta no histórico',
+                competencia_anterior=competencia_anterior, competencia_atual=competencia_atual,
+                condicao=condicao, fonte_sha256=ref['sha256'],
+            )
+        return None
+
+    return justificar
+
+
 def combinar(base,parcial,saida):
     """Substitui indicador × competência completos, preservando as demais fontes."""
     m=ler(base/'gold/manifesto.json');source=m['fontes']['assistencia'];pm=ler(parcial/'gold/manifesto.json')['fontes']['assistencia']

@@ -258,6 +258,53 @@ class TestFontes(unittest.TestCase):
             before[['cod_ibge','ano']].to_parquet(b,index=False)
             with self.assertRaisesRegex(ValueError,'Colunas'):perdas(a,b,['cod_ibge','ano'])
 
+    def test_guarda_cadunico_reconhece_novo_mes_indisponivel_com_historico_preservado(self):
+        from atualizacao_artefatos import Snapshot, sha
+        from automacao_assistencia import justificar_indisponibilidade_cadunico
+
+        coluna = 'soc_cad_ivcad_geral'
+        codigo = 5208905
+        condicao = 'protegido_ou_ausente'
+        anterior = pd.DataFrame({
+            'cod_ibge': [codigo], 'ano': [2026], coluna: [0.32], coluna + '_mes': [10],
+            coluna + '_condicao': ['registrado'],
+        })
+        nova = anterior.assign(**{coluna: float('nan'), coluna + '_mes': 11, coluna + '_condicao': condicao})
+        historico = pd.DataFrame(dict(
+            nivel=['M', 'M'], cod_ibge=[codigo, codigo], indicador=['cad_ivcad_geral', 'cad_ivcad_geral'],
+            competencia=[202610, 202611], valor=[0.32, float('nan')], condicao=['registrado', condicao],
+        ))
+        with tempfile.TemporaryDirectory() as d:
+            raiz = Path(d)
+            a, b = raiz / 'antes.parquet', raiz / 'depois.parquet'
+            cad = raiz / 'gold/assistencia/cadunico.parquet'
+            cad.parent.mkdir(parents=True)
+            anterior.to_parquet(a, index=False)
+            nova.to_parquet(b, index=False)
+
+            def validar_fonte(dados):
+                dados.to_parquet(cad, index=False)
+                ref = dict(caminho='gold/assistencia/cadunico.parquet', bytes=cad.stat().st_size, sha256=sha(cad))
+                meta = {'fontes': {'assistencia': {'arquivos': {'cadunico': ref}}}}
+                (raiz / 'gold/manifesto.json').write_text(json.dumps(meta), encoding='utf-8')
+                return justificar_indisponibilidade_cadunico(raiz, Snapshot(raiz / 'snap', [raiz], copiar_cache=False))
+
+            justificar = validar_fonte(historico)
+            self.assertEqual(perdas(a, b, ['cod_ibge', 'ano'], justificar), 1)
+            audit = json.loads((raiz / 'auditoria_perdas_depois.json').read_bytes())
+            resultado = audit['linhas'][0]['perdas'][coluna]
+            self.assertTrue(audit['ok'])
+            self.assertEqual(resultado['condicao_depois'], condicao)
+            self.assertEqual(resultado['justificativa']['competencia_anterior'], 202610)
+            self.assertEqual(resultado['justificativa']['competencia_atual'], 202611)
+
+            with self.assertRaisesRegex(ValueError, 'perderam valores'):
+                perdas(a, b, ['cod_ibge', 'ano'], validar_fonte(historico.iloc[1:]))
+
+            nova.assign(**{coluna + '_mes': 10}).to_parquet(b, index=False)
+            with self.assertRaisesRegex(ValueError, 'perderam valores'):
+                perdas(a, b, ['cod_ibge', 'ano'], validar_fonte(historico))
+
     def test_smp_descobre_semestre_futuro_e_refaz_csv_retificado(self):
         import internet_smp_fontes as s
         data=io.BytesIO()
