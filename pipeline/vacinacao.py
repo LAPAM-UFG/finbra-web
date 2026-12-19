@@ -373,7 +373,18 @@ def candidato(raiz: Path, base: Path, saida: Path, anos: list[int]) -> None:
     gravar(r["catalogo"], ESQ_CAT, destino / "vacinacao_catalogo.parquet")
     con = duckdb.connect()
     manifesto = json.loads((base / "manifesto.json").read_text(encoding="utf-8"))
-    manifesto.setdefault("fontes", {})["vacinacao"] = fonte_vacinacao(con, destino / "vacinacao.parquet")
+    fonte = fonte_vacinacao(con, destino / "vacinacao.parquet")
+    anteriores = manifesto.setdefault("fontes", {}).get("vacinacao", {}).get("capturas_por_ano", {})
+    capturas = {str(a["ano"]): a["capturado_em"] for a in r["auditoria"] if a["capturado_em"]}
+    if fonte["anos"] != sorted(anos) or any(
+        ano not in capturas or datetime.fromisoformat(capturas[ano]) < datetime.fromisoformat(instante)
+        for ano, instante in anteriores.items()
+        if int(ano) in anos
+    ):
+        raise ErroDeIntegridade("A edição de vacinação perde anos ou tem captura anterior à publicada")
+    if capturas:
+        fonte["capturas_por_ano"] = capturas
+    manifesto["fontes"]["vacinacao"] = fonte
     manifesto["gerado_em"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     (saida / "gold" / "manifesto.json").write_text(json.dumps(manifesto, ensure_ascii=False, indent=1), encoding="utf-8")
     auditar(con, r, cadastro, saida / "auditoria")

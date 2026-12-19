@@ -21,6 +21,7 @@ import base64
 import gzip
 import hashlib
 import http.cookiejar
+import io
 import json
 import os
 import socket
@@ -32,6 +33,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 HOST = "infoms.saude.gov.br"
@@ -43,6 +45,8 @@ ANOS = (2015, datetime.now(ZoneInfo('America/Sao_Paulo')).year-1)
 CELULAS_POR_PAGINA = 9900  # a API limita a 10 mil células por requisição
 PAUSA = 0.25
 BRUTOS_PADRAO = Path("E:/finbra/brutos/vacinacao")
+LIMITE_ARQUIVO = 128 * 1024 * 1024
+LIMITE_PAGINA = 16 * 1024 * 1024
 
 
 def validar_raiz(raiz: Path) -> Path:
@@ -98,8 +102,13 @@ class Sessao:
                         + "\r\nSec-WebSocket-Version: 13\r\nOrigin: https://" + HOST + "\r\nCookie: " + cookie + "\r\n\r\n").encode())
         b = b""
         while b"\r\n\r\n" not in b:
-            b += self.s.recv(1)
+            byte = self.s.recv(1)
+            if not byte:
+                self.s.close()
+                raise ConnectionError("A origem encerrou a abertura da sessão de vacinação")
+            b += byte
         if not b.startswith(b"HTTP/1.1 101"):
+            self.s.close()
             raise RuntimeError("WebSocket recusado; acesso público não estabelecido")
         self.n = 0
 
@@ -196,6 +205,66 @@ def pagina_valida(manifesto: dict, i: int, arquivo: Path) -> bool:
         return False
 
 
+def importar_captura(pacote: Path, raiz: Path, anos: list[int]) -> None:
+    """Importa páginas oficiais completas, sem extrair caminhos fornecidos pelo ZIP."""
+    raiz = validar_raiz(raiz)
+    if pacote.stat().st_size > LIMITE_ARQUIVO:
+        raise ValueError("A captura de vacinação excede o tamanho suportado")
+    arquivos = {}
+    with ZipFile(pacote) as zipado:
+        membros = {item.filename: item for item in zipado.infolist()}
+        if len(membros) != len(zipado.infolist()) or sum(item.file_size for item in membros.values()) > LIMITE_ARQUIVO:
+            raise ValueError("O ZIP da vacinação tem membros duplicados ou excede o tamanho suportado")
+
+        for ano in anos:
+            nome = f"{ano}/manifesto.json"
+            if nome not in membros or membros[nome].file_size > 256 * 1024:
+                raise ValueError(f"Manifesto de vacinação ausente ou inválido em {ano}")
+            arquivos[nome] = manifesto_bytes = zipado.read(nome)
+            manifesto = json.loads(manifesto_bytes)
+            identidade = tuple(manifesto.get(campo) for campo in ("ano", "url", "app", "objeto"))
+            if identidade != (ano, URL_FONTE, APP_ID, OBJETO) or manifesto.get("completo") is not True:
+                raise ValueError(f"A captura de {ano} não identifica uma edição completa do InfoMS")
+            instante = datetime.fromisoformat(manifesto["concluido_em"])
+            if instante.tzinfo is None:
+                raise ValueError(f"A data de captura de {ano} não tem fuso horário")
+
+            cubo = manifesto["cubo"]
+            linhas, colunas = cubo["linhas"], cubo["colunas"]
+            if not (0 < linhas <= 100_000 and 0 < colunas <= CELULAS_POR_PAGINA):
+                raise ValueError(f"Dimensões da captura de {ano} inválidas")
+            plano = plano_paginas(linhas, colunas)
+            paginas = manifesto["paginas"]
+            chaves = {f"{i:04d}" for i in range(len(plano))}
+            if [list(pagina) for pagina in plano] != manifesto["plano"] or paginas.keys() != chaves:
+                raise ValueError(f"A paginação da captura de {ano} não cobre o cubo completo")
+            validar_arquivos_ano(raiz, raiz / str(ano), len(plano))
+
+            for i, (topo, altura) in enumerate(plano):
+                chave = f"{i:04d}"
+                nome = f"{ano}/pagina_{chave}.json.gz"
+                pagina = paginas[chave]
+                if nome not in membros or membros[nome].file_size > LIMITE_PAGINA:
+                    raise ValueError(f"Página ausente ou inválida em {ano}/{chave}")
+                tamanho = pagina["bytes"]
+                if (pagina["topo"], pagina["altura"]) != (topo, altura) or not 0 < tamanho <= LIMITE_PAGINA:
+                    raise ValueError(f"Metadados da página {ano}/{chave} inválidos")
+                arquivos[nome] = comprimido = zipado.read(nome)
+                with gzip.GzipFile(fileobj=io.BytesIO(comprimido)) as gz:
+                    bruto = gz.read(tamanho + 1)
+                if len(bruto) != tamanho or sha256(bruto) != pagina["sha256"]:
+                    raise ValueError(f"A página {ano}/{chave} não confere com o manifesto")
+
+        if membros.keys() - arquivos.keys() - {f"{ano}/" for ano in anos}:
+            raise ValueError("O ZIP contém arquivos fora da captura de vacinação")
+
+    for ano in anos:
+        (raiz / str(ano)).mkdir(parents=True, exist_ok=True)
+    # O manifesto de cada ano só fica disponível depois das respectivas páginas.
+    for nome in sorted(arquivos, key=lambda nome: nome.endswith("/manifesto.json")):
+        gravar_atomico(raiz, raiz / nome, arquivos[nome])
+
+
 def baixar_ano(ano: int, raiz: Path, sessao_fn=Sessao) -> dict:
     """Captura (ou completa) o ano em raiz/<ano>. Devolve o manifesto. Ano já completo e íntegro não abre conexão."""
     raiz = validar_raiz(raiz)
@@ -244,6 +313,17 @@ def baixar_ano(ano: int, raiz: Path, sessao_fn=Sessao) -> dict:
         sessao.fechar()
 
 
+def coletar_ano(ano: int, raiz: Path) -> dict:
+    for tentativa in range(3):
+        try:
+            return baixar_ano(ano, raiz)
+        except (ConnectionError, TimeoutError, ssl.SSLEOFError):
+            if tentativa == 2:
+                raise
+            print(f"{ano}: conexão interrompida; reabrindo a consulta e conferindo as páginas já capturadas", flush=True)
+            time.sleep(2 ** tentativa)
+
+
 def faixa(texto: str) -> list[int]:
     a, _, b = texto.partition("-")
     return list(range(int(a), int(b or a) + 1))
@@ -259,7 +339,7 @@ def main():
         sys.exit(f"anos fora de {ANOS[0]}–{ANOS[1]}")
     try:
         for ano in anos:
-            baixar_ano(ano, Path(a.brutos))
+            coletar_ano(ano, Path(a.brutos))
     except ValueError as e:
         sys.exit(str(e))
 

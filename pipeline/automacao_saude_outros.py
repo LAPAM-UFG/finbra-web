@@ -102,24 +102,33 @@ def fns(ctx):
     return changed
 
 
-def vacinacao(ctx):
+def vacinacao(ctx, captura=None):
     import vacinacao_baixar as f
     import vacinacao as v
-    closed=datetime.now(ZoneInfo('America/Sao_Paulo')).year-1
-    raw=ctx.fontes/'brutos/vacinacao';raw.mkdir(parents=True,exist_ok=True)
+    anos = list(range(f.ANOS[0], datetime.now(ZoneInfo('America/Sao_Paulo')).year))
+    raw = ctx.fontes / 'brutos/vacinacao'
     # Reconsulta as edições: as coberturas oficiais podem ser retificadas.
-    # A extração pública já é agregada e mantém células protegidas como ausentes.
-    refs=[]
-    for year in range(2015,closed+1):
-        # Uma rodada nova tem cache próprio; não reutiliza a conclusão de outra consulta.
-        folder=raw/str(year)
-        if folder.exists():
-            for p in folder.glob('*'):
-                if p.is_file():ctx.excluir_copia(p)
-        f.baixar_ano(year,raw)
-    for p in raw.rglob('*.gz'):refs.append(dict(arquivo=str(p.relative_to(ctx.fontes)),sha256=sha(p)))
-    if not refs:raise ValueError('Vacinação sem páginas oficiais')
-    changed=ctx.mudou(refs,codigo=('vacinacao.py','vacinacao_baixar.py'))
+    # Nunca mistura páginas de uma rodada anterior com uma nova consulta.
+    for ano in anos:
+        for p in (raw / str(ano)).glob('*'):
+            if p.is_file():
+                ctx.excluir_copia(p)
+    if captura is None:
+        for ano in anos:
+            f.coletar_ano(ano, raw)
+    else:
+        print('Vacinação: conferindo a captura oficial do InfoMS', flush=True)
+        f.importar_captura(captura, raw, anos)
+
+    paginas = sorted(p for ano in anos for p in (raw / str(ano)).glob('pagina_*.json.gz'))
+    refs = [dict(arquivo=p.relative_to(ctx.fontes).as_posix(), sha256=sha(p)) for p in paginas]
+    if not refs:
+        raise ValueError('Vacinação sem páginas oficiais')
+    changed = ctx.mudou(refs, codigo=('vacinacao.py', 'vacinacao_baixar.py'))
     if changed:
-        out=ctx.raiz/'painel';v.candidato(raw,ctx.base/'gold',out,list(range(2015,closed+1)));ctx.aplicar(out,('vacinacao',))
-    guardar(ctx,[str(p.relative_to(ctx.fontes))for p in raw.rglob('*')if p.is_file()]);return changed
+        out = ctx.raiz / 'painel'
+        v.candidato(raw, ctx.base / 'gold', out, anos)
+        ctx.aplicar(out, ('vacinacao',))
+    manifestos = [raw / str(ano) / 'manifesto.json' for ano in anos]
+    guardar(ctx, [p.relative_to(ctx.fontes).as_posix() for p in [*manifestos, *paginas]])
+    return changed

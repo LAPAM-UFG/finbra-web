@@ -144,6 +144,16 @@ py pipeline/processar.py --anos 2024 2025
 py pipeline/r2.py enviar
 ```
 
+### Vacinação
+
+A rotina `vacinacao` consulta o InfoMS para todos os anos fechados desde 2015. Se o InfoMS estiver indisponível
+para o executor, rode `py pipeline/vacinacao_baixar.py --brutos <pasta>/brutos/vacinacao` em uma conexão com
+acesso ao painel oficial e use uma pasta nova para a coleta. No ZIP `captura-vacinacao.zip`, inclua as pastas
+de cada ano na raiz. Salve o ZIP
+em uma branch de coleta deste repositório e informe o SHA do commit no campo **captura_vacinacao** de
+**Atualizar demais bases e todos os derivados**, com a rotina `vacinacao` selecionada. A publicação continua
+condicionada à validação da captura e dos produtos gerados.
+
 ### RREO e RGF (Lei de Responsabilidade Fiscal)
 
 Fonte à parte, com páginas próprias no site (**Responsabilidade fiscal**): o fechamento de cada exercício,

@@ -28,11 +28,13 @@ def validar_executoras():
         if not callable(getattr(importlib.import_module(mod),fn)):raise ValueError('Executora não implementada: '+r.id)
 
 
-def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=()):
+def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=(),captura_vacinacao=None):
     import r2
     from atualizar_bases import fixar_base
     from automacao_derivados import core,exportar_temas,fechar,perdas,cobertura_downloads
     from atualizacao_derivados import aberturas
+    if captura_vacinacao is not None and [r.id for r in rotinas] != ['vacinacao']:
+        raise ValueError('Uma captura oficial só pode ser usada na rotina de vacinação')
     root=destino_isolado(Path(root))
     if root.exists()and any(root.iterdir()):raise ValueError('Use uma pasta nova para cada consulta às fontes')
     root.mkdir(parents=True,exist_ok=True)
@@ -44,7 +46,9 @@ def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=()):
         if pai and pai.rotina.id=='saude_sim':
             for name in ['sim.json','sim_normalizado.parquet','sim_seguranca.json','sim_seguranca.parquet']:
                 if (pai.fontes/name).is_file():shutil.copy2(pai.fontes/name,ctx.fontes/name)
-        mod,fn=EXECUTORAS[r.executora];changed=getattr(importlib.import_module(mod),fn)(ctx)
+        mod,fn=EXECUTORAS[r.executora]
+        executar_rotina=getattr(importlib.import_module(mod),fn)
+        changed=executar_rotina(ctx) if captura_vacinacao is None else executar_rotina(ctx,captura=captura_vacinacao)
         contexts.append(ctx)
         if changed:changes.append(r.id)
         return ctx
@@ -113,11 +117,15 @@ def executar(root,rotinas,publicar=False,stata=None,rscript=None,caches=()):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--raiz',type=Path);p.add_argument('--rotinas',nargs='*');p.add_argument('--listar',action='store_true');p.add_argument('--publicar',action='store_true')
-    p.add_argument('--stata',type=Path);p.add_argument('--rscript',type=Path);p.add_argument('--caches',type=Path,nargs='*',default=[]);a=p.parse_args();r=selecionar(a.rotinas)
+    p.add_argument('--stata',type=Path);p.add_argument('--rscript',type=Path);p.add_argument('--caches',type=Path,nargs='*',default=[])
+    p.add_argument('--captura-vacinacao', type=Path, help='ZIP íntegro com as páginas oficiais dos anos fechados do InfoMS')
+    a=p.parse_args();r=selecionar(a.rotinas)
+    if a.captura_vacinacao is not None and [rotina.id for rotina in r] != ['vacinacao']:
+        p.error('--captura-vacinacao exige --rotinas vacinacao')
     if a.listar:print(json.dumps([x.id for x in r]));return
     if not a.raiz:p.error('--raiz é obrigatório')
     if not r:print(json.dumps(dict(ok=True,sem_rotina_hoje=True)));return
-    print(json.dumps(executar(a.raiz,r,a.publicar,a.stata,a.rscript,a.caches),ensure_ascii=False))
+    print(json.dumps(executar(a.raiz,r,a.publicar,a.stata,a.rscript,a.caches,captura_vacinacao=a.captura_vacinacao),ensure_ascii=False))
 
 
 if __name__=='__main__':main()

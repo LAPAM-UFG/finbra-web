@@ -14,6 +14,9 @@ on:
         description: "Publicar somente depois de validar a edição completa"
         type: boolean
         default: false
+      captura_vacinacao:
+        description: "Vacinação: SHA do commit com captura-vacinacao.zip na raiz (opcional)"
+        type: string
 
 concurrency:
   group: atualizar-dados
@@ -37,7 +40,12 @@ jobs:
         name: Selecionar as fontes do dia
         env:
           ROTINA: ${{ inputs.rotina || 'calendario' }}
+          CAPTURA_VACINACAO: ${{ inputs.captura_vacinacao }}
         run: |
+          if [[ -n "$CAPTURA_VACINACAO" && ( "$ROTINA" != vacinacao || ! "$CAPTURA_VACINACAO" =~ ^[0-9a-f]{40}$ ) ]]; then
+            echo 'A captura exige a rotina vacinacao e o SHA completo de um commit do repositório.' >&2
+            exit 1
+          fi
           args=()
           if [ "$ROTINA" != calendario ]; then args+=(--rotinas "$ROTINA"); fi
           echo "rotinas=$(python pipeline/automacao_catalogo.py "${args[@]}")" >> "$GITHUB_OUTPUT"
@@ -93,6 +101,16 @@ jobs:
           python -m compileall -q pipeline
           node --test worker_fontes/testes/ponte.test.mjs
           npm run build --prefix web
+      - name: Trazer a captura oficial de vacinação do commit informado
+        if: ${{ matrix.rotina == 'vacinacao' && inputs.captura_vacinacao != '' }}
+        env:
+          CAPTURA_VACINACAO: ${{ inputs.captura_vacinacao }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$CAPTURA_VACINACAO"
+          arquivo="$RUNNER_TEMP/captura-vacinacao.zip"
+          git show "${CAPTURA_VACINACAO}:captura-vacinacao.zip" > "$arquivo"
+          sha256sum "$arquivo"
+          echo "ARQUIVO_CAPTURA_VACINACAO=$arquivo" >> "$GITHUB_ENV"
       - name: Conferir a fonte e atualizar todos os produtos afetados
         env:
           PUBLICAR: ${{ github.event_name == 'schedule' || inputs.publicar }}
@@ -100,6 +118,7 @@ jobs:
         run: |
           args=()
           if [ "$PUBLICAR" = true ]; then args+=(--publicar); fi
+          if [ -n "${ARQUIVO_CAPTURA_VACINACAO:-}" ]; then args+=(--captura-vacinacao "$ARQUIVO_CAPTURA_VACINACAO"); fi
           python pipeline/automatizar_demais_bases.py --raiz "$ATUALIZACAO_RAIZ" --rotinas "$ROTINA" --rscript "$(command -v Rscript)" "${args[@]}"
       - name: Guardar resultado e auditorias
         if: always()
@@ -111,6 +130,7 @@ jobs:
             ${{ env.ATUALIZACAO_RAIZ }}/snapshot_base.json
             ${{ env.ATUALIZACAO_RAIZ }}/plano_publicacao.json
             ${{ env.ATUALIZACAO_RAIZ }}/**/auditoria*.json
+            ${{ env.ATUALIZACAO_RAIZ }}/rotinas/vacinacao/painel/auditoria/vacinacao/leitura.json
             ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/energia_normalizada.json
             ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/mmgd_municipios.parquet
             ${{ env.ATUALIZACAO_RAIZ }}/rotinas/energia/fontes/mmgd_referencias.parquet
