@@ -22,7 +22,7 @@ import {
 import { IndiceSaude } from '../components/IndicePainel';
 import { PerfisRais, TEXTOS_PERFIS } from './TrabalhoPerfisRais';
 import {
-  AvisoAno, AvisoRecorte, fonteCaged, fonteRais, MESES, NotaQuebra, notaPorMil, notaRemuneracao, notaSetores, SemDados, SETORES, useTrabalho,
+  AvisoAno, AvisoRecorte, fonteCaged, fonteRais, MESES, mesAno, NotaQuebra, notaPorMil, notaRemuneracao, notaSetores, SemDados, SETORES, useTrabalho,
 } from './trabalho_compartilhado';
 
 type Bloco = 'empregos' | 'remuneracao' | 'perfil' | 'atividades' | 'caged';
@@ -181,6 +181,11 @@ export function TrabalhoPainel() {
   const cartoes = (b: Bloco) => indicadores.filter((i) => i.bloco === b).map((i) => (
     <Kpi key={i.id} rotulo={i.rotulo} valor={formatar(i)} nota={<>{i.nota}{' · '}<Link aria-label={t(`Mapa de ${i.rotulo}`, `Map of ${i.rotulo}`)} to={'/trabalho/mapa?' + new URLSearchParams({ ind: i.id, ano: String(i.ano), ...((f.alvo?.uf ?? f.uf) ? { uf: (f.alvo?.uf ?? f.uf)! } : {}), ...Object.fromEntries(Object.entries(escopo).filter(([k, v]) => ['uf', 'ente'].includes(k) && v != null).map(([k, v]) => [k, k === 'ente' && String(v) === '53' ? '5300108' : String(v)])) })}>{t('Mapa', 'Map')}</Link></>} dica={i.dica} />
   ));
+  const ultimaCompetenciaCaged = num(cagedApi.dados?.at(-1)?.competencia);
+  const buscaCaged = new URLSearchParams(busca);
+  const anoPedido = buscaCaged.get('ano_pedido');
+  if (anoPedido) buscaCaged.set('ano', anoPedido);
+  buscaCaged.delete('ano_pedido');
   const cobCaged = caged ? `${caged.de ? `${String(caged.de % 100).padStart(2, '0')}/${Math.floor(caged.de / 100)}` : '–'}–${caged.ate ? `${String(caged.ate % 100).padStart(2, '0')}/${Math.floor(caged.ate / 100)}` : '–'}` : '';
   const textosTemas:Record<string,string>={empregos:'emprego empregos estabelecimento estabelecimento vínculos jobs establishments',remuneracao:'salário salario remuneração mulheres homens massa pay payroll income',perfil:'sexo mulheres homens idade jovem escolaridade superior profile age education',atividades:'CNAE atividade setor concentração HHI agropecuária indústria comércio serviços agricultura industry trade services '+lista.map(x=>x.divisao_nome).join(' '),caged:'CAGED admissão contratação desligamento saldo admissões demissões movimento hiring separation',historicos:'séries históricas evolução empregos remuneração perfil setores sexo mulheres homens trends time series history'};
   const visivel=(b:string)=>corresponde(explorar.busca,[textosTemas[b]??'',...indicadores.filter(i=>i.bloco===b||b==='historicos').flatMap(i=>[i.rotulo,i.nota])]);
@@ -295,6 +300,11 @@ export function TrabalhoPainel() {
               <>
                 <Estado carregando={cagedApi.carregando} erro={cagedApi.erro} tentarNovamente={cagedApi.recarregar} />
                 {cagedAno && <div className="kpis kpis-4">{cartoes('caged')}</div>}
+                <p><Link className="botao-leve" to={{ pathname: '/trabalho/caged', search: buscaCaged.toString() }}>
+                  {ultimaCompetenciaCaged
+                    ? t(`Ver a última competência do CAGED (${mesAno(ultimaCompetenciaCaged)})`, `See the latest CAGED month (${mesAno(ultimaCompetenciaCaged)})`)
+                    : t('Ver a série mensal do CAGED', 'View the monthly CAGED series')}
+                </Link></p>
                 <p className="nota-base">{t(`Novo CAGED, empregos celetistas (não inclui estatutários), pela competência da movimentação; período publicado ${cobCaged}. Soma só os meses de ${anoRais}: é um fluxo do ano, não o estoque da RAIS em 31/12, e a diferença entre os dois não fecha por definição (cobertura, ajustes e outras formas de contrato).`,
                   `New CAGED, CLT jobs (statutory jobs not included), by month of movement; published period ${cobCaged}. It sums only the months of ${anoRais}: a flow for the year, not the RAIS stock on Dec 31, and the two are not expected to reconcile (coverage, adjustments and other contract types).`)}
                 {cagedAno && cagedAno.condicao !== 'fora_cobertura' && cagedAno.mesesComRegistro.length < cagedAno.mesesCobertos.length && cagedAno.mesesComRegistro.length > 0

@@ -8,7 +8,7 @@ import { Estado, Kpi } from '../components/Kpi';
 import { TabelaSerie } from '../components/TabelaSerie';
 import { BarraFiltros } from '../contexto';
 import { numero } from '../format';
-import { t } from '../idioma';
+import { local, t } from '../idioma';
 import { faixaAnos } from '../saude_comum';
 import {
   anosDoImunobiologico, contraMeta, DENOMINADOR, DENOMINADOR_PEQUENO, doAno, metodoDoAno, nomeMetodo, nomeMetodoCurto, paraCatalogo, paraLinhaVac,
@@ -70,6 +70,12 @@ export function SaudeVacinacao() {
       </>
     );
   }
+
+  const captura = ref === null ? undefined : fonte.capturas_por_ano?.[ref];
+  const instanteCaptura = captura ? Date.parse(captura) : NaN;
+  const capturaFormatada = Number.isFinite(instanteCaptura)
+    ? new Intl.DateTimeFormat(local(), { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(instanteCaptura)
+    : null;
 
   const comuns: [string, string][] = [
     [t('Recorte', 'Scope'), rotulo],
@@ -134,6 +140,10 @@ export function SaudeVacinacao() {
       <h1 className="titulo-pagina">{t('Cobertura vacinal', 'Vaccination coverage')}</h1>
       <p className="subtitulo">{rotulo} · {ref ?? t('fora da cobertura', 'outside coverage')} · {t('calendário nacional, por município de residência', 'national schedule, by municipality of residence')}{' '}
         <Dica rotulo={t('Fonte', 'Source')}>{t('Ministério da Saúde, PNI / InfoMS (cobertura vacinal por residência). Denominador: nascidos vivos do SINASC. Processamento: LAPAM/UFG.', 'Ministry of Health, PNI / InfoMS (coverage by residence). Denominator: SINASC live births. Processing: LAPAM/UFG.')}</Dica></p>
+      {capturaFormatada && <p className="nota-base">
+        {t('Última consulta ao Ministério da Saúde para', 'Last Ministry of Health data retrieval for')} {ref} ·{' '}
+        <time dateTime={captura}>{capturaFormatada}</time> {t('(horário de Brasília)', '(Brasília time)')}
+      </p>}
       <BarraFiltros comUltimo ultimoPadrao anosCobertos={cobertos} />
       <AvisoAno ano={ano} />
       <div className="filtros" style={{ marginTop: -8 }}>

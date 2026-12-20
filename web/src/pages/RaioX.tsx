@@ -46,7 +46,11 @@ function CorpoRaioX({m,c,g,sp,setSp}:{m:Awaited<ReturnType<typeof leitorRaio.met
   const escolher=(chave:string)=>{const x=g.territorios[chave];const n=new URLSearchParams(window.location.search);n.delete('ente');n.delete('ind');if(x.nivel==='M'){n.set('cod',chave);n.set('uf',x.uf!);}else{n.delete('cod');if(chave==='BR')n.delete('uf');else n.set('uf',chave);}setSp(n);};
   const disponiveis=useMemo(()=>indicadoresRaio(c,grupo,rede),[c,grupo,rede]);
   const linhas=useMemo(()=>disponiveis.map(({i,k})=>({i,k,a:apresentacaoRaio(i,r?.linhas[k]??null,grupo,ressalvas,g,r?.esperados?.[k])})),[disponiveis,r,grupo,ressalvas,g]);
-  const filtradas=useMemo(()=>linhas.filter(x=>(tema==='todos'||x.i.area===tema)&&buscarIndicadorRaio(x.i,busca)&&(!soValores||x.a.valor!==null)&&(mostrarZeros||x.a.valor!==0||chaveRaio(x.i)===ind)),[linhas,tema,busca,soValores,mostrarZeros,ind]);
+  const selecionadas=useMemo(()=>linhas.filter(x=>(tema==='todos'||x.i.area===tema)&&buscarIndicadorRaio(x.i,busca)&&(!soValores||x.a.valor!==null)),[linhas,tema,busca,soValores]);
+  const semZeros=useMemo(()=>selecionadas.filter(x=>x.a.valor!==0||chaveRaio(x.i)===ind),[selecionadas,ind]);
+  const filtradas=mostrarZeros?selecionadas:semZeros;
+  const zerosOpcionais=selecionadas.length-semZeros.length;
+  const qtdZeros=zerosOpcionais.toLocaleString(local());
   const comValor=linhas.filter(x=>x.a.valor!==null).length;
   const focar=(i:IndicadorRaio)=>{setRecolhidas(xs=>xs.filter(x=>x!==i.area));setAbertas(xs=>xs.includes(i.area)?xs:[...xs,i.area]);mudar({ind:chaveRaio(i),tema:i.area,busca:null,com_valor:null});setLimites(x=>({...x,[i.area]:Math.max(25,linhas.filter(x=>x.i.area===i.area).findIndex(x=>chaveRaio(x.i)===chaveRaio(i))+1)}));};
   useEffect(()=>{if(ind&&r){const alvo=document.getElementById('rx-'+ind.replace(':','-'));if(alvo)alvo.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}},[ind,r]);
@@ -99,7 +103,22 @@ function CorpoRaioX({m,c,g,sp,setSp}:{m:Awaited<ReturnType<typeof leitorRaio.met
           </section>;
         })}
       </section>
-      <section className="rx-download" id="rx-download"><div><h3>{t('Leve os dados deste lugar','Download this place’s data')}</h3><p>{t('Exporta todos os indicadores encontrados pelos filtros, inclusive os que estão em áreas recolhidas. A referência, a condição e a fonte acompanham cada valor.','Exports all indicators matching the filters, including collapsed areas. Each value includes its date, status and source.')}</p></div><div className="rx-acoes">{(['csv','xlsx'] as const).map(f=><button type="button" className="botao" key={f} disabled={!exportavel||!filtradas.length} onClick={()=>exportar(`raiox_${grupo}_${ano??'ultimos'}`,f,tabela(),idioma()==='en'?'.':',')}>{f==='csv'?'CSV':'Excel'}</button>)}<button type="button" className="botao-leve" disabled={!exportavel||!filtradas.length} onClick={()=>exportar(`dicionario_raiox_${grupo}`,'csv',tabela(true),idioma()==='en'?'.':',')}>{t('Dicionário sucinto','Concise dictionary')}</button></div></section>
+      <section className="rx-download" id="rx-download">
+        <div>
+          <h3>{t('Leve os dados deste lugar','Download this place’s data')}</h3>
+          <p>{t('Exporta todos os indicadores encontrados pelos filtros, inclusive os que estão em áreas recolhidas. A referência, a condição e a fonte acompanham cada valor.','Exports all indicators matching the filters, including collapsed areas. Each value includes its date, status and source.')}</p>
+          {zerosOpcionais > 0 && <div className="rx-opcoes-filtro">
+            <label><input type="checkbox" checked={mostrarZeros} onChange={e=>mudar({zeros:e.target.checked?'1':null})}/>{t('Incluir zeros registrados na exportação','Include recorded zeros in the export')}</label>
+            <p role="status">{mostrarZeros
+              ? t(`${qtdZeros} ${zerosOpcionais===1?'zero registrado incluído':'zeros registrados incluídos'}.`,`${qtdZeros} recorded ${zerosOpcionais===1?'zero':'zeros'} included.`)
+              : t(`${qtdZeros} ${zerosOpcionais===1?'zero registrado ficará':'zeros registrados ficarão'} fora da exportação.`,`${qtdZeros} recorded ${zerosOpcionais===1?'zero':'zeros'} will be left out of the export.`)}</p>
+          </div>}
+        </div>
+        <div className="rx-acoes">
+          {(['csv','xlsx'] as const).map(f=><button type="button" className="botao" key={f} disabled={!exportavel||!filtradas.length} onClick={()=>exportar(`raiox_${grupo}_${ano??'ultimos'}`,f,tabela(),idioma()==='en'?'.':',')}>{f==='csv'?'CSV':'Excel'}</button>)}
+          <button type="button" className="botao-leve" disabled={!exportavel||!filtradas.length} onClick={()=>exportar(`dicionario_raiox_${grupo}`,'csv',tabela(true),idioma()==='en'?'.':',')}>{t('Dicionário sucinto','Concise dictionary')}</button>
+        </div>
+      </section>
     </>}
     <details className="rx-metodo"><summary>{t('Como ler este retrato','How to read this profile')}</summary><p>{t('Os indicadores têm datas, unidades e universos diferentes. A opção mais recente usa a última observação local e informa a data; um ano escolhido nunca é preenchido com outro ano. Estoques mensais não são somados. Ausência de informação não significa zero.','Indicators have different dates, units and universes. Latest mode uses the latest local observation and identifies its date; a selected year is never filled with a different year. Monthly stocks are not added. Missing data do not mean zero.')}</p><p>{t('Os detalhes preservam as regras dos painéis de origem: razões de componentes compatíveis, medianas identificadas e respostas MUNIC/ESTADIC em seus próprios universos. Comparações entre territórios usam medidas relativas, não o tamanho absoluto. Não há uma nota geral de qualidade do lugar.','Details preserve each source dashboard’s rules: ratios of compatible components, identified medians and MUNIC/ESTADIC responses in their own universes. Comparisons use relative measures rather than absolute size. There is no overall place-quality score.')}</p><p>{t('Os resumos e as séries são preparados a partir das fontes oficiais já publicadas no site. Ao abrir um indicador, o histórico e suas referências são carregados sob demanda. Recortes especializados continuam nas abas temáticas.','Summaries and series are prepared from the official sources already published on the site. History and references load when an indicator is opened. Specialized breakdowns remain in the thematic dashboards.')}</p></details>
     <p className="rx-atualizado">{t('Retrato preparado em','Profile prepared on')} {new Date(m.gerado_em).toLocaleDateString(local(),{timeZone:'America/Sao_Paulo'})} · {t('A data do dado aparece em cada indicador.','The observation date is shown for each indicator.')}</p>

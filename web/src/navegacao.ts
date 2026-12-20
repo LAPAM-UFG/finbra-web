@@ -59,8 +59,12 @@ export function buscaEntreAreas(search: string, origem: Area, destino: Exclude<A
     else if (destino === 'financas' || !governo) saida.set('ente', codigo);
   }
 
-  const ano = atual.get('ano');
-  if (ano && origem !== 'munic' && destino !== 'munic' && /^\d{4}$/.test(ano) && Number(ano)>=2013 && Number(ano)<=new Date().getFullYear()) saida.set('ano', ano);
+  const anoAtual = new Date().getFullYear();
+  // A área de origem pode ter aberto a edição mais recente por falta do ano pedido.
+  // A área de destino consulta a própria cobertura antes de decidir qual ano mostrar.
+  const ano = [atual.get('ano_pedido'), atual.get('ano')].find(valor =>
+    valor && /^\d{4}$/.test(valor) && Number(valor) >= 2013 && Number(valor) <= anoAtual);
+  if (ano && origem !== 'munic' && destino !== 'munic') saida.set('ano', ano);
   return queryCanonica(saida);
 }
 
