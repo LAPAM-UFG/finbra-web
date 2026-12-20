@@ -6,10 +6,36 @@
 import {redeEducacaoValida,type RedeEducacao} from './educacao_rede.ts';
 import rotulos from '../../shared/rotulos_publicos.json' with {type:'json'};
 
-/** O mesmo nome público em cartões, aria-labels e manifestos gerados. */
+export const nomeBaseIntegrada = (ingles = false) => ingles
+  ? 'Integrated municipal indicator dataset'
+  : 'Base integrada de indicadores municipais';
+
+const rotulosLegadosEmIngles = new Map([
+  ['Como usar a base enxuta', 'Guide to the integrated municipal dataset'],
+  ['Dicionário da base enxuta', 'Data dictionary for the integrated dataset'],
+  ['Dicionário da base enxuta — Excel', 'Data dictionary for the integrated dataset — Excel'],
+  ['Dicionário — Excel', 'Data dictionary — Excel'],
+  ['Dicionário — CSV', 'Data dictionary — CSV'],
+  ['Dicionário — R', 'Data dictionary — R'],
+  ['Dicionário dos complementos', 'Detailed file dictionary'],
+  ['Base enxuta + Stata + dicionário', 'Integrated municipal dataset with Stata files and data dictionary'],
+]);
+
+/** Edições publicadas ainda podem trazer o nome anterior em títulos e notas. */
+export function textoCatalogoDownload(texto: string, ingles = false) {
+  const traduzido = ingles ? rotulosLegadosEmIngles.get(texto) : undefined;
+  if (traduzido) return traduzido;
+  const nome = nomeBaseIntegrada(ingles);
+  return texto.replace(/\b(?:base enxuta|core panel|compact base|lean base)\b/gi,
+    (_, inicio: number) => inicio === 0 ? nome : nome.toLowerCase());
+}
+
+/** O mesmo nome público em cartões, links de download e resultados de busca. */
 export function nomeArquivoDownload(a: Pick<ArquivoDl,'area'|'nome'|'nome_en'>, ingles=false) {
-  const bruto=ingles&&a.nome_en?a.nome_en:a.nome;
-  const nome=ingles?bruto.replace(/^Base enxuta/,'Core panel'):bruto;
+  let bruto=ingles&&a.nome_en?a.nome_en:a.nome;
+  if (a.area) bruto = bruto.replace(/^(?:Base enxuta|Core panel|Compact base|Lean base) — /i, '');
+  if (ingles) bruto = bruto.replace(/ — Brasil$/, ' — Brazil');
+  const nome=textoCatalogoDownload(bruto,ingles);
   const temas:Record<string,string[]>=rotulos.temas;
   const tema=a.area?temas[a.area]:undefined;
   if(!tema||!a.area)return nome;
@@ -83,7 +109,7 @@ export function validarManifesto(bruto: unknown): { manifesto: ManifestoDl; desc
   if (!texto(bruto.gerado_em) || !texto(bruto.base_gerado_em) || !texto(bruto.base_sha256) || !SHA.test(bruto.base_sha256) || !natural(bruto.base_ipca)) throw falha('cabeçalho');
   if (!registro(resumo) || !(['municipios', 'variaveis', 'linhas', 'variaveis_detalhadas'] as const).every((k) => natural(resumo[k])) || !anoOuNulo(resumo.ano_de) || !anoOuNulo(resumo.ano_ate)
     || resumo.ano_de === null || resumo.ano_ate === null) throw falha('resumo');
-  if (bruto.edicao === 'enxuta_2013' && (resumo.ano_de < 2013 || (resumo.variaveis as number) > 300)) throw falha('recorte da base enxuta');
+  if (bruto.edicao === 'enxuta_2013' && (resumo.ano_de < 2013 || (resumo.variaveis as number) > 300)) throw falha('recorte da base integrada');
   if (!Array.isArray(areas) || !Array.isArray(arquivos) || !Array.isArray(notas)) throw falha('listas');
   if (!registro(dicionario) || !caminhoSeguro(dicionario.caminho) || !natural(dicionario.bytes) || !texto(dicionario.sha256) || !SHA.test(dicionario.sha256)) throw falha('dicionário');
   if (bruto.recortes_uf !== undefined && (!registro(bruto.recortes_uf) || Object.entries(bruto.recortes_uf).some(([uf, ref]) => !/^[A-Z]{2}$/.test(uf) || !referenciaValida(ref)))) throw falha('catálogos por UF');
@@ -157,7 +183,7 @@ export function filtrarArquivos(arquivos: ArquivoDl[], f: Filtro, en: boolean): 
     if (f.area && a.area !== f.area) return false;
     if (f.uf && a.uf !== f.uf) return false;
     if (!termos.length) return true;
-    const palha = normalizar(`${a.nome} ${a.nome_en} ${en ? a.descricao_en : a.descricao} ${a.formato} ${a.uf ?? ''} ${faixaAnos(a) ?? ''}`);
+    const palha = normalizar(`${nomeArquivoDownload(a,en)} ${a.nome} ${a.nome_en} ${en ? a.descricao_en : a.descricao} ${a.formato} ${a.uf ?? ''} ${faixaAnos(a) ?? ''}`);
     return termos.every((t) => palha.includes(t));
   });
 }

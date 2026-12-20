@@ -5,8 +5,8 @@ import { REDES_EDUCACAO,redeEducacaoValida,type RedeEducacao } from '../educacao
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import '../downloads.css';
 import {
-  nomeArquivoDownload, arquivoDoRecorte, ordenarDetalhados, validarCatalogo, validarPrevia, COD_BRASILIA, COD_NORONHA, faixaAnos, filtrarArquivos, filtrarDicionario, formatoDisponivel, formatosBase, indexarDicionario, POR_PAGINA, tamanho, urlArquivo, validarDicionario, validarManifesto,
-  type PreviaDl, type ArquivoDl, type EntradaDic, type Formato, type FormatoBase, type IndiceDic, type ManifestoDl,
+  nomeArquivoDownload, nomeBaseIntegrada, textoCatalogoDownload, arquivoDoRecorte, ordenarDetalhados, validarCatalogo, validarPrevia, COD_BRASILIA, COD_NORONHA, faixaAnos, filtrarArquivos, filtrarDicionario, formatoDisponivel, formatosBase, indexarDicionario, POR_PAGINA, tamanho, urlArquivo, validarDicionario, validarManifesto,
+  type PreviaDl, type ArquivoDl, type EntradaDic, type Formato, type IndiceDic, type ManifestoDl,
 } from '../downloads';
 import { Estado } from '../components/Kpi';
 import { numero } from '../format';
@@ -44,14 +44,14 @@ function useJson<T>(url: string, ativo: boolean, ler: (bruto: unknown) => T) {
 const pick = (pt: string, en: string) => (idioma() === 'en' && en ? en : pt);
 
 const FORMATO: Record<Formato, { nome: () => string; dica: () => string }> = {
-  rds: { nome: () => 'R (.rds)', dica: () => t('Arquivo nativo do R, sem pacotes extras para ler', 'Native R file; no extra packages needed to read') },
-  dta: { nome: () => 'Stata (.dta)', dica: () => t('Abre direto no Stata 14 ou mais recente, com rótulos', 'Opens directly in Stata 14 or later, with labels') },
-  'csv.zip': { nome: () => 'CSV (.zip)', dica: () => t('Extraia para importar. No Excel, prefira um recorte por UF ou tema.', 'Extract to import. For Excel, prefer a state or topic subset.') },
-  parquet: { nome: () => 'Parquet', dica: () => t('Formato compacto para R e Python', 'Compact format for R and Python') },
-  xlsx: { nome: () => 'Excel (.xlsx)', dica: () => t('Abre direto no Excel', 'Opens directly in Excel') },
+  rds: { nome: () => 'R (.rds)', dica: () => t('Formato nativo do R', 'Native R format') },
+  dta: { nome: () => 'Stata (.dta)', dica: () => t('Formato do Stata com rótulos de variáveis', 'Stata format with variable labels') },
+  'csv.zip': { nome: () => t('CSV compactado (.zip)', 'Compressed CSV (.zip)'), dica: () => t('Arquivo CSV em UTF-8 dentro de um ZIP', 'UTF-8 CSV file in a ZIP archive') },
+  parquet: { nome: () => 'Parquet (.parquet)', dica: () => t('Formato colunar para análise de dados', 'Columnar format for data analysis') },
+  xlsx: { nome: () => t('Planilha (.xlsx)', 'Spreadsheet (.xlsx)'), dica: () => t('Planilha no formato Office Open XML', 'Office Open XML spreadsheet') },
   zip: { nome: () => 'ZIP', dica: () => t('Pacote compactado', 'Compressed package') },
   json: { nome: () => 'JSON', dica: () => t('Para programas e buscas', 'For programs and search') },
-  txt: { nome: () => t('Texto', 'Text'), dica: () => t('Documento de texto', 'Text document') },
+  txt: { nome: () => t('Texto (.txt)', 'Text (.txt)'), dica: () => t('Documento de texto', 'Text document') },
   do: { nome: () => 'Stata (.do)', dica: () => t('Exemplo de comandos para usar após abrir o .dta', 'Example commands to use after opening the .dta') },
 };
 
@@ -75,16 +75,16 @@ function Arquivo({ a, base, destaque = false }: { a: ArquivoDl; base: string; de
   return (
     <li className={`dl-arq${destaque ? ' dl-arq-destaque' : ''}`}>
       <div className="dl-arq-texto">
-        <h4>{nome}</h4>
+        <h3>{nome}</h3>
         {descricao && descricao !== nome && <p className="dl-arq-desc">{descricao}</p>}
-        <p className="dl-arq-meta">
-          <span className="dl-fmt" title={f.dica()}>{f.nome()}</span>
-          {a.linhas !== null && <span>{numero(a.linhas)} {t('linhas', 'rows')}</span>}
-          {a.variaveis !== null && <span>{numero(a.variaveis)} {t('variáveis', 'variables')}</span>}
-          {anos && <span>{anos}</span>}
-          {['painel', 'area', 'detalhado', 'pacote'].includes(a.tipo) && <span className="dl-escopo">{a.uf ? rotuloUf(a.uf) : t('Brasil · todos os municípios', 'Brazil · all municipalities')}</span>}
-          {typeof a.bytes_extraido === 'number' && <span>{t(`${tamanho(a.bytes_extraido, local())} após extrair`, `${tamanho(a.bytes_extraido, local())} extracted`)}</span>}
-        </p>
+        <dl className="dl-arq-meta">
+          {['painel', 'area', 'detalhado', 'pacote'].includes(a.tipo) && <div><dt>{t('Abrangência', 'Geographic coverage')}</dt><dd>{a.uf ? rotuloUf(a.uf) : t('Brasil', 'Brazil')}</dd></div>}
+          {anos && <div><dt>{t('Período de referência', 'Reference period')}</dt><dd>{anos}</dd></div>}
+          <div><dt>{t('Formato', 'Format')}</dt><dd title={f.dica()}>{f.nome()}</dd></div>
+          {a.linhas !== null && <div><dt>{t('Registros', 'Rows')}</dt><dd>{numero(a.linhas)}</dd></div>}
+          {a.variaveis !== null && <div><dt>{t('Variáveis', 'Variables')}</dt><dd>{numero(a.variaveis)}</dd></div>}
+          {typeof a.bytes_extraido === 'number' && <div><dt>{t('Tamanho após extração', 'Uncompressed size')}</dt><dd>{tamanho(a.bytes_extraido, local())}</dd></div>}
+        </dl>
       </div>
       {href && (
         <a className="botao dl-baixar" href={href} download aria-label={`${t('Baixar', 'Download')} ${nome}, ${f.nome()}, ${tam}`}>
@@ -116,7 +116,7 @@ function Lista({ arquivos, base, limite = 12, vazio }: { arquivos: ArquivoDl[]; 
 function Secao({ id, titulo, intro, children }: { id: string; titulo: string; intro?: ReactNode; children: ReactNode }) {
   return (
     <section className="dl-secao" id={id} aria-labelledby={`${id}-t`}>
-      <h3 id={`${id}-t`}>{titulo}</h3>
+      <h2 id={`${id}-t`}>{titulo}</h2>
       {intro && <p className="dl-intro">{intro}</p>}
       {children}
     </section>
@@ -203,18 +203,18 @@ function ApiDados({ uf, area,rede='todas',municipio }: { uf: string; area: strin
     try { await navigator.clipboard.writeText(codigo); setMensagem(t('Código copiado.', 'Code copied.')); }
     catch { setMensagem(t('Selecione e copie o código abaixo.', 'Select and copy the code below.')); }
   };
-  return <Secao id="dl-api" titulo={t('Usar direto no Stata e no R', 'Use directly in Stata and R')}
-    intro={t('Execute os comandos para carregar os dados do site. Os exemplos acompanham o conteúdo e a localização escolhidos acima.', 'Run these commands to load data from the site. Examples follow the content and location chosen above.')}>
+  return <Secao id="dl-api" titulo={t('API de dados', 'Data API')}
+    intro={t('Acesso programático aos arquivos publicados. Os exemplos em R e Stata seguem o conjunto e o recorte geográfico selecionados.', 'Programmatic access to published files. The R and Stata examples follow the selected dataset and geographic coverage.')}>
     <div className="dl-api-grade">
-      <div className="dl-api-exemplo"><h4>Stata</h4><pre><code>{stata}</code></pre><button type="button" className="botao-leve" onClick={() => copiar(stata)}>{t('Copiar código Stata', 'Copy Stata code')}</button>
+      <div className="dl-api-exemplo"><h3>Stata</h3><pre><code>{stata}</code></pre><button type="button" className="botao-leve" onClick={() => copiar(stata)}>{t('Copiar código Stata', 'Copy Stata code')}</button>
         <p className="dl-ajuda">{t('O arquivo mantém os rótulos e o painel declarado. A opção clear substitui os dados em memória. Para um período: keep if inrange(ano, 2019, 2024).', 'The file keeps labels and panel settings. The clear option replaces data in memory. For a period: keep if inrange(ano, 2019, 2024).')}</p>
       </div>
-      <div className="dl-api-exemplo"><h4>R</h4><pre><code>{r}</code></pre><button type="button" className="botao-leve" onClick={() => copiar(r)}>{t('Copiar código R', 'Copy R code')}</button>
+      <div className="dl-api-exemplo"><h3>R</h3><pre><code>{r}</code></pre><button type="button" className="botao-leve" onClick={() => copiar(r)}>{t('Copiar código R', 'Copy R code')}</button>
         <p className="dl-ajuda">{t('O cliente usa apenas R base e lê o formato nativo .rds. Também aceita municipio, anos e variaveis; por exemplo, anos = 2019:2024.', 'The client uses only base R and reads native .rds files. It also accepts municipio, anos and variaveis; for example, anos = 2019:2024.')}</p>
       </div>
     </div>
-    <p className="dl-ajuda">{t('UF e tema reduzem o arquivo transferido. Filtros de ano, município e variável são aplicados no seu programa. As URLs entregam a edição atual; o catálogo registra também o endereço imutável e SHA-256 para reprodução.', 'State and topic reduce the transferred file. Year, municipality and variable filters run in your program. URLs serve the current edition; the catalog also records the immutable address and SHA-256 for reproducibility.')}</p>
-    <p className="dl-acoes"><a href={`${base}/catalogo.json?uf=${localEscolhido}&tema=${tema}${redeQuery?'&rede='+rede:''}`} target="_blank" rel="noreferrer">{t('Catálogo da API (JSON)', 'API catalog (JSON)')}</a><a href={`${base}/dicionario.json${area ? '?tema='+area : ''}`} target="_blank" rel="noreferrer">{t('Dicionário pela API', 'Dictionary via API')}</a></p>
+    <p className="dl-ajuda">{t('A API distribui arquivos por unidade da Federação e por tema. A filtragem de ano, município e variável ocorre no programa do usuário. Para reproduzir uma análise, registre a URL imutável e o código de verificação SHA-256 que constam no catálogo.', 'The API distributes files by federative unit and topic. Year, municipality and variable filters are applied in the client. To reproduce an analysis, record the immutable URL and SHA-256 checksum listed in the catalog.')}</p>
+    <p className="dl-acoes"><a href={`${base}/catalogo.json?uf=${localEscolhido}&tema=${tema}${redeQuery?'&rede='+rede:''}`} target="_blank" rel="noreferrer">{t('Metadados do recorte (JSON)', 'Selected dataset metadata (JSON)')}</a><a href={`${base}/dicionario.json${area ? '?tema='+area : ''}`} target="_blank" rel="noreferrer">{area ? t('Dicionário do tema (JSON)', 'Thematic data dictionary (JSON)') : t('Dicionário da base integrada (JSON)', 'Integrated dataset dictionary (JSON)')}</a></p>
     <p role="status" aria-live="polite">{mensagem}</p>
   </Secao>;
 }
@@ -222,9 +222,9 @@ function ApiDados({ uf, area,rede='todas',municipio }: { uf: string; area: strin
 function Guia({ m, metodologia, base }: { m: ManifestoDl; metodologia: ArquivoDl[]; base: number }) {
   const itens: [string, ReactNode][] = [
     ...(m.arquivos.some((a) => a.formato === 'rds') ? [[t('Abrir no R', 'Open in R'), t('Depois de baixar, use dados <- readRDS("arquivo.rds"). Para carregar direto do site, use os comandos da seção Stata / R (API). Nenhum pacote adicional é necessário.', 'After downloading, use dados <- readRDS("file.rds"). To load directly from the site, use the Stata / R (API) section. No extra packages are required.')] as [string, ReactNode]] : []),
-    [t('Abrir no Excel', 'Open in Excel'), t(
-      'Extraia o .zip e use Dados › De texto/CSV. Os CSV estão em UTF-8 com BOM, separador ponto e vírgula e decimal com vírgula.',
-      'Extract the .zip and use Data › From Text/CSV. CSV files are UTF-8 with BOM, semicolon-separated, with decimal commas.')],
+    [t('Importação de CSV', 'CSV import'), t(
+      'Extraia o arquivo ZIP. Os CSV deste catálogo usam UTF-8 com BOM, ponto e vírgula como separador de campos e vírgula decimal. No Excel, use Dados › De texto/CSV. Em outros programas, configure esses parâmetros de importação.',
+      'Extract the ZIP archive. CSV files in this catalog use UTF-8 with BOM, semicolon field separators and decimal commas. In Excel, use Data › From Text/CSV. Configure these import parameters in other software.')],
     ...(m.arquivos.some((a) => a.formato === 'dta') ? [[t('Abrir no Stata', 'Open in Stata'), m.stata?.painel_declarado ? t(
       'Abra o .dta no Stata 14 ou mais recente. Ele traz rótulos das variáveis e categorias; cod_ibge e ano já declaram o painel municipal. Há também um exemplo de comandos .do.',
       'Open the .dta in Stata 14 or later. It includes variable and value labels; cod_ibge and ano already declare the municipal panel. A .do command example is also available.') : t(
@@ -248,17 +248,17 @@ function Guia({ m, metodologia, base }: { m: ManifestoDl; metodologia: ArquivoDl
     [t('Brasília e Noronha', 'Brasília and Noronha'), t(
       `Em DF, a linha é Brasília (${COD_BRASILIA}), que reúne as funções estadual e municipal; não é um estado repetido como município. Fernando de Noronha (${COD_NORONHA}) é distrito de Pernambuco e vem identificado à parte.`,
       `For DF, the row is Brasília (${COD_BRASILIA}), which combines state and municipal functions; it is not a state repeated as a municipality. Fernando de Noronha (${COD_NORONHA}) is a district of Pernambuco and is identified separately.`)],
-    [t('Só municípios', 'Municipalities only'), t(
-      'Estes arquivos são municipais. A ESTADIC, pesquisa dos estados, não está incluída.',
-      'These files are municipal. ESTADIC, the survey of states, is not included.')],
+    [t('Unidade de observação', 'Unit of observation'), t(
+      'A base integrada contém um registro por município e ano. Os arquivos detalhados seguem a estrutura da fonte indicada no dicionário.',
+      'The integrated dataset contains one record per municipality and year. Detailed files follow the source structure documented in the dictionary.')],
   ];
   return (
     <>
-      <ul className="dl-guia">{itens.map(([k, v]) => <li key={k}><h4>{k}</h4><p>{v}</p></li>)}</ul>
+      <ul className="dl-guia">{itens.map(([k, v]) => <li key={k}><h3>{k}</h3><p>{v}</p></li>)}</ul>
       {m.notas.length > 0 && (
         <div className="dl-notas">
-          <h4>{t('Notas desta edição', 'Notes on this edition')}</h4>
-          <ul>{m.notas.map((n) => <li key={n}>{n}</li>)}</ul>
+          <h3>{t('Notas da edição', 'Edition notes')}</h3>
+          <ul lang="pt-BR">{m.notas.map((n) => <li key={n}>{textoCatalogoDownload(n)}</li>)}</ul>
         </div>
       )}
       {metodologia.length > 0 && (
@@ -275,7 +275,7 @@ function Integridade({ m }: { m: ManifestoDl }) {
       <summary>{t('Conferir a integridade dos arquivos (SHA-256)', 'Check file integrity (SHA-256)')}</summary>
       {aberto && (
         <ul>
-          {m.arquivos.map((a) => <li key={a.id}><span>{pick(a.nome, a.nome_en)} · {FORMATO[a.formato].nome()}{a.uf ? ` · ${a.uf}` : ''}</span><code>{a.sha256}</code></li>)}
+          {m.arquivos.map((a) => <li key={a.id}><span>{nomeArquivoDownload(a,idioma()==='en')} · {FORMATO[a.formato].nome()}{a.uf ? ` · ${a.uf}` : ''}</span><code>{a.sha256}</code></li>)}
           <li><span>{t('Dicionário (JSON)', 'Dictionary (JSON)')}</span><code>{m.dicionario.sha256}</code></li>
         </ul>
       )}
@@ -288,33 +288,48 @@ const rolar = (id: string) => document.getElementById(id)?.scrollIntoView({ beha
 function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   const en=idioma()==='en';
   const [parametros,setParametros]=useSearchParams();
-  const [area,setArea]=useState(() => { const a=new URLSearchParams(location.search).get('area'); return m.areas.some(x=>x.id===a) ? a! : ''; }); const [uf,setUf]=useState(()=>{const u=(new URLSearchParams(location.search).get('uf')??'').toUpperCase();return m.recortes_uf?.[u]?u:'';});
-  const [rede,setRede]=useState<RedeEducacao>(()=>{const r=new URLSearchParams(location.search).get('rede')??'todas';return redeEducacaoValida(r)?r:'todas';});
-  useEffect(()=>{
-    const proxima=new URLSearchParams(parametros);
-    for(const [k,v] of [['area',area],['uf',uf],['rede',area==='educacao'?rede:'']]) {if(v)proxima.set(k,v);else proxima.delete(k);}
-    const cod=proxima.get('cod');if(cod&&uf&&cod.slice(0,2)!==String(COD_UF[uf]))proxima.delete('cod');
-    if(proxima.toString()!==parametros.toString())setParametros(proxima,{replace:true,preventScrollReset:true});
-  },[area,uf,rede,parametros,setParametros]);
+  const painel=m.arquivos.filter((a) => a.tipo==='painel');
+  const formatos=formatosBase(painel);
+  const ufs=[...new Set(painel.flatMap((a) => a.uf ? [a.uf] : []))].sort();
+  const areaPedida=parametros.get('area') ?? '';
+  const ufPedida=(parametros.get('uf') ?? '').toUpperCase();
+  const redePedida=parametros.get('rede') ?? 'todas';
+  const formatoPedido=parametros.get('formato');
+  const area=m.areas.some(a => a.id===areaPedida) ? areaPedida : '';
+  const uf=ufs.includes(ufPedida) ? ufPedida : '';
+  const rede=area==='educacao' && redeEducacaoValida(redePedida) ? redePedida : 'todas';
+  const fmt=formatos.find(f => f===formatoPedido) ?? formatoDisponivel('csv.zip',painel);
+  const municipioPedido=parametros.get('cod') ?? '';
+  const municipio=/^\d{7}$/.test(municipioPedido) && (!uf || municipioPedido.slice(0,2)===String(COD_UF[uf])) ? municipioPedido : undefined;
+  const governo=parametros.get('governo')==='1';
 
-  const [formato,setFormato]=useState<FormatoBase>('dta');
+  useEffect(() => {
+    const proxima=new URLSearchParams(parametros);
+    for (const [chave, valor] of [['area',area],['uf',uf],['rede',area==='educacao'?rede:''],['formato',formatoPedido ? fmt : '']]) {
+      if (valor) proxima.set(chave,valor);
+      else proxima.delete(chave);
+    }
+    if (uf && municipioPedido && !municipio) proxima.delete('cod');
+    if (proxima.toString()!==parametros.toString()) setParametros(proxima,{replace:true,preventScrollReset:true});
+  },[area,uf,rede,formatoPedido,fmt,municipioPedido,municipio,parametros,setParametros]);
+
+  const mudar=(chave: 'area'|'uf'|'rede'|'formato', valor: string) => {
+    const proxima=new URLSearchParams(window.location.search);
+    if (valor) proxima.set(chave,valor);
+    else proxima.delete(chave);
+    setParametros(proxima,{preventScrollReset:true});
+  };
   const [busca,setBusca]=useState(''); const q=useDeferredValue(busca);
   const [dicAberto,setDicAberto]=useState(false); const [dicArea,setDicArea]=useState('');
-  const [detalhesAbertos,setDetalhesAbertos]=useState(false);
+  const [detalhesAbertos,setDetalhesAbertos]=useState(() => location.hash==='#dl-detalhes');
   const [pedidoPrevia,setPedidoPrevia]=useState({area:'',uf:'',sequencia:0});
   const id=useId(); const r=m.resumo;
-  const painel=m.arquivos.filter((a) => a.tipo==='painel');
-  const formatos=formatosBase(painel); const fmt=formatoDisponivel(formato,painel);
   const refUf=uf ? m.recortes_uf?.[uf] : undefined;
   const catalogUrl=refUf ? urlArquivo(refUf.caminho,BASE_DADOS) ?? '' : '';
   const lerCatalogo=useCallback((b: unknown) => validarCatalogo(b,m,uf),[m,uf]);
   const catalogo=useJson<ArquivoDl[]>(catalogUrl,!!catalogUrl,lerCatalogo);
   const arquivos=[...m.arquivos,...(uf ? catalogo.dados ?? [] : [])];
   const escolhido=arquivoDoRecorte(arquivos,area,uf,fmt,rede);
-  const municipioPedido=new URLSearchParams(location.search).get('cod')??'';
-  const municipio=/^\d{7}$/.test(municipioPedido)&&(!uf||municipioPedido.slice(0,2)===String(COD_UF[uf]))?municipioPedido:undefined;
-  const governo=new URLSearchParams(location.search).get('governo')==='1';
-  const ufs=[...new Set(painel.map((a) => a.uf).filter((u): u is string => !!u))].sort();
   const lerDic=useCallback((b: unknown) => indexarDicionario(validarDicionario(b)),[]);
   const dic=useJson<IndiceDic>(urlArquivo(m.dicionario.caminho,BASE_DADOS) ?? '',dicAberto || !!q.trim(),lerDic);
   const matches=useMemo(() => dic.dados && q.trim() ? filtrarDicionario(dic.dados,q,'') : [],[dic.dados,q]);
@@ -329,52 +344,70 @@ function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   const completos=pacotes.filter((a) => !a.conteudo);
   const metodologia=m.arquivos.filter((a) => a.tipo==='metodologia');
   const mostrarDic=(tema: string) => {setDicArea(tema);setDicAberto(true);setBusca('');requestAnimationFrame(() => rolar('dl-dicionario'));};
-  const escolherArea=(tema: string, abrirPrevia=false) => {const nova=m.areas.some((a) => a.id===tema) ? tema : '';setArea(nova);if(nova!=='educacao')setRede('todas');if(abrirPrevia)setPedidoPrevia((p) => ({area:nova,uf,sequencia:p.sequencia+1}));rolar('dl-base');};
-  const quando=new Date(m.gerado_em).toLocaleDateString(local(),{day:'numeric',month:'long',year:'numeric'});
+  const escolherArea=(tema: string, abrirPrevia=false) => {
+    const nova=m.areas.some((a) => a.id===tema) ? tema : '';
+    mudar('area',nova);
+    if(abrirPrevia)setPedidoPrevia((p) => ({area:nova,uf,sequencia:p.sequencia+1}));
+    rolar('dl-base');
+  };
+  const formatoEdicao = new Intl.DateTimeFormat(local(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+  const edicao = (valor: string) => {
+    const instante = Date.parse(valor);
+    return Number.isFinite(instante) ? <time title={t('Horário de Brasília','Brasília time')} dateTime={valor}>{formatoEdicao.format(instante)}</time> : '–';
+  };
   useEffect(() => {if (/munic|anexo|dca/i.test(q)) setDetalhesAbertos(true);},[q]);
   const grupos=m.areas.map((a) => ({area:a,itens:detalhes.filter((d) => d.area===a.id)})).filter((g) => g.itens.length);
   return <>
-    {descartados>0 && <p className="dl-aviso" role="status">{t(`${descartados} arquivo(s) inválido(s) não foram exibidos.`,`${descartados} invalid file(s) were not displayed.`)}</p>}
-    {governo&&<p className="dl-aviso" role="note">{t('Esta seção contém bases municipais. A UF seleciona seus municípios; não representa as contas ou respostas do governo estadual. ESTADIC e contas estaduais estão nos painéis e nos dados detalhados.','This section contains municipal datasets. A state selects its municipalities, not the state government’s accounts or answers. ESTADIC and state accounts are available in their dashboards and detailed data.')}</p>}
-    {municipio&&<p className="dl-ajuda" role="note">{t(`Município solicitado: ${municipio}. O arquivo contém ${uf?`os municípios de ${uf}`:'todos os municípios'}; os exemplos de R e Stata abaixo já filtram esse código.`,`Requested municipality: ${municipio}. The file contains ${uf?`municipalities in ${uf}`:'all municipalities'}; the R and Stata examples below already filter this code.`)}</p>}
-    <Secao id="dl-base" titulo={t('Escolha e baixe','Choose and download')}>
+    <dl className="dl-edicao">
+      <div><dt>{t('Organização','Compiled by')}</dt><dd>LAPAM/UFG</dd></div>
+      <div><dt>{t('Edição da base','Dataset release')}</dt><dd>{edicao(m.base_gerado_em)}</dd></div>
+      <div><dt>{t('Geração do catálogo','Catalog generation')}</dt><dd>{edicao(m.gerado_em)}</dd></div>
+    </dl>
+    <nav className="dl-ancoras" aria-label={t('Seções do catálogo','Catalog sections')}>
+      {[
+        ['dl-base',t('Arquivos','Files')], ['dl-dicionario',t('Dicionário','Dictionary')], ['dl-temas',t('Por tema','By topic')],
+        ['dl-api',t('API de dados','Data API')], ['dl-pacotes',t('Pacotes nacionais','National packages')],
+        ['dl-guia',t('Documentação','Documentation')], ['dl-detalhes',t('Dados detalhados','Detailed data')],
+      ].map(([secao,nome]) => <a key={secao} href={'#'+secao} onClick={secao==='dl-detalhes' ? () => setDetalhesAbertos(true) : undefined}>{nome}</a>)}
+    </nav>
+    {descartados>0 && <p className="dl-aviso" role="status">{t(`${descartados} arquivo(s) com metadados inválidos ficaram indisponíveis.`,`${descartados} file(s) with invalid metadata are unavailable.`)}</p>}
+    {governo&&<p className="dl-aviso" role="note">{t('A seleção por unidade da Federação abrange seus municípios. Os dados de governos estaduais estão nos painéis de Finanças e de Gestão Pública.','A federative-unit selection covers its municipalities. State government data are available in the Finance and Public Management dashboards.')}</p>}
+    {municipio&&<p className="dl-aviso" role="note">{t(`O código IBGE ${municipio} identifica o município de origem. Os arquivos disponíveis abrangem ${uf?`os municípios de ${rotuloUf(uf)}`:'o Brasil'}. Os exemplos de R e Stata aplicam o filtro municipal.`,`IBGE code ${municipio} identifies the municipality from which you navigated. Available files cover ${uf?`the municipalities of ${rotuloUf(uf)}`:'Brazil'}. The R and Stata examples apply the municipality filter.`)}</p>}
+    <Secao id="dl-base" titulo={t('Seleção de arquivos','File selection')}>
       <div className="dl-escolhas">
-        <div className="dl-campo"><label htmlFor={id+'-area'}>{t('Conteúdo','Content')}</label><select id={id+'-area'} value={area} onChange={(e) => {setArea(e.target.value);if(e.target.value!=='educacao')setRede('todas');}}><option value="">{t('Todos os temas · seleção principal','All topics · core selection')}</option>{m.areas.map((a) => <option value={a.id} key={a.id}>{pick(a.nome,a.nome_en)}</option>)}</select></div>
-        <div className="dl-campo"><label htmlFor={id+'-uf'}>{t('Localização','Location')}</label><select id={id+'-uf'} value={uf} onChange={(e) => setUf(e.target.value)}><option value="">{t('Brasil · todos os municípios','Brazil · all municipalities')}</option>{ufs.map((u) => <option key={u} value={u}>{rotuloUf(u)}</option>)}</select></div>
-        {area==='educacao' && <div className="dl-campo"><label htmlFor={id+'-rede'}>{t('Rede de ensino','School sector')}</label><select id={id+'-rede'} value={rede} onChange={e=>setRede(e.target.value as RedeEducacao)}>{REDES_EDUCACAO.filter(r=>arquivos.some(a=>a.area==='educacao'&&(a.rede??'todas')===r)).map(r=><option key={r} value={r}>{r==='todas'?t('Todas as redes · recorte padrão','All sectors · default scope'):t('Rede '+(r==='publica'?'pública':r),({publica:'Public',municipal:'Municipal',estadual:'State',federal:'Federal',privada:'Private'} as Record<string,string>)[r]+' schools')}</option>)}</select></div>}
-        <div className="dl-campo"><label htmlFor={id+'-fmt'}>{t('Formato','Format')}</label><select id={id+'-fmt'} value={fmt} onChange={(e) => setFormato(e.target.value as FormatoBase)}>{formatos.map((f) => <option key={f} value={f}>{f==='csv.zip' ? t('Excel: CSV (.zip)','Excel: CSV (.zip)') : f==='parquet' ? 'R / Python: Parquet' : f==='rds' ? 'R (.rds)' : 'Stata (.dta)'}</option>)}</select></div>
+        <div className="dl-campo"><label htmlFor={id+'-area'}>{t('Conjunto de dados','Dataset')}</label><select id={id+'-area'} value={area} onChange={e => mudar('area', e.target.value)}><option value="">{nomeBaseIntegrada(en)}</option>{m.areas.map((a) => <option value={a.id} key={a.id}>{pick(a.nome,a.nome_en)}</option>)}</select></div>
+        <div className="dl-campo"><label htmlFor={id+'-uf'}>{t('Abrangência geográfica','Geographic coverage')}</label><select id={id+'-uf'} value={uf} onChange={e => mudar('uf',e.target.value)}><option value="">{t('Brasil','Brazil')}</option>{ufs.map((u) => <option key={u} value={u}>{rotuloUf(u)}</option>)}</select></div>
+        {area==='educacao' && <div className="dl-campo"><label htmlFor={id+'-rede'}>{t('Rede de ensino','School sector')}</label><select id={id+'-rede'} value={rede} onChange={e => mudar('rede',e.target.value)}>{REDES_EDUCACAO.filter(r=>arquivos.some(a=>a.area==='educacao'&&(a.rede??'todas')===r)).map(r=><option key={r} value={r}>{r==='todas'?t('Todas as redes','All sectors'):t('Rede '+(r==='publica'?'pública':r),({publica:'Public',municipal:'Municipal',estadual:'State',federal:'Federal',privada:'Private'} as Record<string,string>)[r]+' schools')}</option>)}</select></div>}
+        <div className="dl-campo"><label htmlFor={id+'-fmt'}>{t('Formato','Format')}</label><select id={id+'-fmt'} value={fmt} onChange={e => mudar('formato',e.target.value)}>{formatos.map(f => <option key={f} value={f}>{FORMATO[f].nome()}</option>)}</select></div>
       </div>
       {escolhido ? <>
         <ul className="dl-lista"><Arquivo a={escolhido} base={BASE_DADOS} destaque /></ul>
-        <div className="dl-acoes"><button type="button" className="botao-leve" onClick={() => mostrarDic(area)}>{t(area ? `Ver ${numero(escolhido.variaveis)} variáveis do tema` : `Ver ${numero(escolhido.variaveis)} indicadores e 6 identificadores`,area ? `View ${numero(escolhido.variaveis)} topic variables` : `View ${numero(escolhido.variaveis)} indicators and 6 identifiers`)}</button><span className="dl-ajuda">{fmt==='dta' ? m.stata?.painel_declarado ? t('Abre no Stata, com rótulos e painel declarado.','Opens in Stata, with labels and panel settings.') : t('Abre no Stata, com rótulos.','Opens in Stata, with labels.') : fmt==='rds' ? t('Formato nativo do R; usa apenas o R base.','Native R format; uses only base R.') : fmt==='csv.zip' ? t('Extraia o ZIP e importe o CSV no Excel.','Extract the ZIP and import the CSV in Excel.') : t('Formato compacto para R e Python.','Compact format for R and Python.')}</span></div>
+        <div className="dl-acoes"><button type="button" className="botao-leve" onClick={() => mostrarDic(area)}>{t('Consultar dicionário de dados','View data dictionary')}</button><span className="dl-ajuda">{fmt==='csv.zip' ? t('Extraia o ZIP antes de importar o CSV.','Extract the ZIP before importing the CSV.') : FORMATO[fmt].dica()}</span></div>
         <Previa key={escolhido.previa?.caminho ?? escolhido.id} arquivo={escolhido} pedido={pedidoPrevia.area===area && pedidoPrevia.uf===uf ? pedidoPrevia.sequencia : 0} />
-        {escolhido.ano_ate===new Date(m.gerado_em).getFullYear() && <p className="dl-ajuda">{t(`${escolhido.ano_ate} pode estar parcial. A prévia e o dicionário mostram a cobertura de cada variável.`,`${escolhido.ano_ate} may be partial. Preview and dictionary show each variable’s coverage.`)}</p>}
-      </> : area && uf && catalogo.carregando ? <p role="status">{t('Carregando a lista de arquivos prontos desta UF…','Loading this state’s ready-to-download file list…')}</p> : <p className="dl-aviso">{t('Não há arquivo para essa combinação. Escolha outro tema ou a seleção principal desta UF.','No file is available for this combination. Choose another topic or this state’s core selection.')} <button type="button" className="botao-leve" onClick={() => setArea('')}>{t('Ver seleção principal da UF','See core state selection')}</button></p>}
+        <p className="dl-ajuda">{t('A disponibilidade dos dados varia por fonte, variável e território. Consulte a cobertura na prévia e no dicionário.','Data availability varies by source, variable and territory. Consult the preview and the dictionary for coverage.')}{escolhido.ano_ate===new Date(m.gerado_em).getFullYear() && ` ${t(`Os dados de ${escolhido.ano_ate} podem estar parciais.`, `Data for ${escolhido.ano_ate} may be partial.`)}`}</p>
+      </> : area && uf && catalogo.carregando ? <p role="status">{t('Consultando os arquivos disponíveis para esta unidade da Federação…','Checking available files for this federative unit…')}</p> : <p className="dl-aviso">{t('Arquivo indisponível para a seleção atual. Altere o conjunto, a abrangência ou o formato.','No file is available for the current selection. Change the dataset, coverage or format.')} {area && <button type="button" className="botao-leve" onClick={() => mudar('area','')}>{t('Selecionar base integrada','Select the integrated dataset')}</button>}</p>}
       {catalogo.erro && <Estado erro={catalogo.erro} mensagem={t('A lista de temas desta UF não carregou.','This state’s topic list could not load.')} tentarNovamente={catalogo.recarregar} />}
     </Secao>
     {area==='comex'&&<p className="dl-ajuda">{t('Série mensal (município × mês):','Monthly series (municipality × month):')}{' '}<a href={'/api/dados/v1/comex/mensal/'+(uf||'BR')+'.csv'}>{t('CSV para R e Stata','CSV for R and Stata')}</a>{' · '}<a href="/api/dados/v1/comex/dicionario-mensal.csv">{t('Dicionário mensal','Monthly dictionary')}</a></p>}
-    <details className="dl-sobre"><summary>{t(`Sobre a base nacional: ${r.variaveis} indicadores + 6 identificadores`,`About the national base: ${r.variaveis} indicators + 6 identifiers`)}</summary>
-      <ul className="dl-resumo" aria-label={t('Resumo nacional','National summary')}><li><strong>{numero(r.municipios)}</strong><span>{t('municípios e unidades especiais','municipalities and special territories')}</span></li><li><strong>{r.ano_de}–{r.ano_ate}</strong><span>{t('período total; varia por fonte','total period; varies by source')}</span></li><li><strong>{numero(r.variaveis)}</strong><span>{t('indicadores + 6 identificadores','indicators + 6 identifiers')}</span></li><li><strong>{numero(r.linhas)}</strong><span>{t('linhas de município × ano','municipality × year rows')}</span></li></ul>
+    <details className="dl-sobre"><summary>{t('Cobertura da base integrada nacional','Coverage of the national integrated dataset')}</summary>
+      <ul className="dl-resumo" aria-label={t('Resumo nacional','National summary')}><li><strong>{numero(r.municipios)}</strong><span>{t('municípios e unidades especiais','municipalities and special territories')}</span></li><li><strong>{r.ano_de}–{r.ano_ate}</strong><span>{t('intervalo total de referência','overall reference period')}</span></li><li><strong>{numero(r.variaveis)}</strong><span>{t('indicadores e 6 identificadores','indicators and 6 identifiers')}</span></li><li><strong>{numero(r.linhas)}</strong><span>{t('registros por município e ano','municipality-year records')}</span></li></ul>
     </details>
-    <nav className="dl-ancoras" aria-label={t('Nesta página','On this page')}>{[['dl-base',t('Baixar','Download')],['dl-dicionario',t('Buscar / dicionário','Search / dictionary')],['dl-temas',t('Por tema','By topic')],['dl-api',t('Stata / R (API)','Stata / R (API)')],['dl-pacotes',t('Pacotes','Packages')],['dl-guia',t('Como usar','How to use')],['dl-detalhes',t('Dados detalhados','Detailed data')]].map(([id,nome]) => <button key={id} type="button" onClick={() => {if(id==='dl-detalhes')setDetalhesAbertos(true);requestAnimationFrame(() => rolar(id));}}>{nome}</button>)}</nav>
-    <p className="dl-ajuda">{t('CSV da API: no Excel, use Dados → De texto/CSV e escolha UTF-8. As exportações CSV das telas incluem BOM e metadados como comentários iniciados por #; em R use comment.char="#" e em pandas comment="#". Os arquivos preservam a precisão numérica original.','API CSV: in Excel, use Data → From Text/CSV and select UTF-8. On-screen CSV exports include a BOM and metadata comments starting with #; in R use comment.char="#" and in pandas comment="#". Files retain full source numeric precision.')}</p>
-    <Secao id="dl-dicionario" titulo={t('Encontre indicadores e arquivos','Find indicators and files')} intro={t(`A base principal tem ${m.resumo.variaveis} indicadores e seis identificadores (${m.resumo.variaveis+6} colunas). Os arquivos por tema podem trazer mais variáveis: a busca também as encontra e indica o arquivo. As descrições das fontes estão em português.`,`The main base has ${m.resumo.variaveis} indicators and six identifiers (${m.resumo.variaveis+6} columns). Topic files may contain additional variables: search also finds them and identifies their file. Source descriptions are in Portuguese.`)}>
+    <Secao id="dl-dicionario" titulo={t('Dicionário de dados','Data dictionary')} intro={t('Consulte a definição, a unidade, a fonte e a cobertura das variáveis. A busca inclui variáveis da base integrada e dos arquivos temáticos. As descrições das fontes estão em português.','Consult variable definitions, units, sources and coverage. Search includes variables in the integrated dataset and thematic files. Source descriptions are in Portuguese.')}>
       <div className="dl-filtros"><div className="dl-campo dl-campo-larga"><label htmlFor={id+'-busca'}>{t('Buscar indicador ou arquivo','Search indicator or file')}</label><input type="search" id={id+'-busca'} value={busca} placeholder={t('Ex.: mortalidade, salário, PIB, MUNIC 2024','E.g. mortalidade, salário, PIB, MUNIC 2024')} onChange={(e) => {setBusca(e.target.value);setDicArea('');}} /></div>{busca && <button type="button" className="botao-leve" onClick={() => setBusca('')}>{t('Limpar busca','Clear search')}</button>}</div>
       <div className="dl-acoes">{!dicAberto && !q && <button type="button" className="botao-leve" onClick={() => setDicAberto(true)}>{t('Explorar todas as variáveis','Explore all variables')}</button>}{excel && <a className="botao-leve" href={urlArquivo(excel.caminho,BASE_DADOS) ?? undefined} download>{t('Baixar dicionário Excel','Download Excel dictionary')}</a>}</div>
-      {(dicAberto || !!q) && <>{dic.carregando && <p role="status">{t('Buscando no dicionário leve…','Searching the compact dictionary…')}</p>}{dic.erro && <Estado erro={dic.erro} mensagem={t('A busca não carregou. Os downloads continuam disponíveis.','Search could not load. Downloads remain available.')} tentarNovamente={dic.recarregar} />}{dic.dados && <Dicionario key={q+'|'+dicArea} indice={dic.dados} busca={q} area={dicArea} m={m} onTodos={() => setDicArea('')} onEscolher={escolherArea} />}</>}
+      {(dicAberto || !!q) && <>{dic.carregando && <p role="status">{t('Consultando o dicionário de dados…','Searching the data dictionary…')}</p>}{dic.erro && <Estado erro={dic.erro} mensagem={t('Não foi possível consultar o dicionário de dados.','The data dictionary could not be loaded.')} tentarNovamente={dic.recarregar} />}{dic.dados && <Dicionario key={q+'|'+dicArea} indice={dic.dados} busca={q} area={dicArea} m={m} onTodos={() => setDicArea('')} onEscolher={escolherArea} />}</>}
       <details className="dl-dic-downloads"><summary>{t('Outros formatos do dicionário: R, CSV e JSON','Other dictionary formats: R, CSV and JSON')}</summary><Lista arquivos={dicionarios.filter((a) => a.formato!=='xlsx')} base={BASE_DADOS} /></details>
     </Secao>
-    <Secao id="dl-temas" titulo={t('Baixar por tema','Download by topic')} intro={uf ? t(`Arquivos dos municípios de ${rotuloUf(uf)}. O formato é o escolhido no início da página.`,`Municipal data for ${rotuloUf(uf)}. Format follows your selection at the top.`) : t('Arquivos nacionais (Brasil). Escolha uma UF no início para baixar os temas só daquele estado.','National files (Brazil). Choose a state at the top to download its topic subsets.')}>
-      {uf && catalogo.carregando ? <p role="status">{t('Carregando os temas desta UF…','Loading this state’s topics…')}</p> : temasF.length ? <ul className="dl-lista dl-temas-grade">{temasF.map((a) => <li className="dl-tema" key={a.id}><ul className="dl-lista"><Arquivo a={a} base={BASE_DADOS} /></ul><button className="botao-leve" type="button" onClick={() => mostrarDic(a.area ?? '')}>{t(`Ver ${a.variaveis} variáveis do tema`,`View ${a.variaveis} topic variables`)}</button><button className="botao-leve" type="button" onClick={() => escolherArea(a.area ?? '',true)}>{t('Ver prévia e cobertura','See preview and coverage')}</button></li>)}</ul> : <p className="dl-vazio">{t('Nenhum tema com esse recorte e busca. Tente outra palavra ou escolha a seleção principal.','No topics match this subset and search. Try another word or choose the core selection.')}</p>}
+    <Secao id="dl-temas" titulo={t('Conjuntos temáticos','Thematic datasets')} intro={uf ? t(`Arquivos dos municípios de ${rotuloUf(uf)} no formato selecionado.`,`Municipal files for ${rotuloUf(uf)} in the selected format.`) : t('Arquivos de abrangência nacional no formato selecionado.','Files with national coverage in the selected format.')}>
+      {uf && catalogo.carregando ? <p role="status">{t('Consultando os conjuntos temáticos desta UF…','Loading thematic datasets for this federative unit…')}</p> : temasF.length ? <ul className="dl-lista dl-temas-grade">{temasF.map((a) => <li className="dl-tema" key={a.id}><ul className="dl-lista"><Arquivo a={a} base={BASE_DADOS} /></ul><button className="botao-leve" type="button" onClick={() => mostrarDic(a.area ?? '')}>{t(`Ver ${a.variaveis} variáveis do tema`,`View ${a.variaveis} topic variables`)}</button><button className="botao-leve" type="button" onClick={() => escolherArea(a.area ?? '',true)}>{t('Ver prévia e cobertura','See preview and coverage')}</button></li>)}</ul> : <p className="dl-vazio">{t('Nenhum conjunto temático corresponde à busca e aos filtros atuais.','No thematic datasets match the current search and filters.')}</p>}
     </Secao>
-    <Secao id="dl-pacotes" titulo={t('Base nacional com dicionário','National base with dictionary')} intro={t('Brasil, todos os temas. O pacote inclui apenas o formato escolhido no início, mais dicionário e instruções.','Brazil, all topics. The package contains only the format chosen at the top, plus dictionary and instructions.')}>
+    <Secao id="dl-pacotes" titulo={t('Pacotes nacionais para download','National download packages')} intro={t('Os pacotes reúnem a base integrada nacional, o dicionário de dados e as instruções de uso.','Packages bundle the national integrated dataset, its data dictionary and documentation.')}>
       <Lista arquivos={leve} base={BASE_DADOS} />
       {completos.length>0 && <details className="dl-dic-downloads"><summary>{t('Pacote conjunto: Stata, CSV e Parquet','Combined package: Stata, CSV and Parquet')}</summary><Lista arquivos={completos} base={BASE_DADOS} /></details>}
     </Secao>
-    <details id="dl-detalhes" className="dl-avancado" open={detalhesAbertos} onToggle={(e) => setDetalhesAbertos(e.currentTarget.open)}><summary>{t('Dados detalhados nacionais (opcional)','Detailed national data (optional)')}</summary><p className="dl-intro">{t('MUNIC completa e contas DCA, desde 2013, em CSV e Parquet. Estes arquivos são do Brasil inteiro, independentemente da UF escolhida acima. Edições mais recentes aparecem primeiro.','Full MUNIC and DCA accounts from 2013 onwards, in CSV and Parquet. These cover all of Brazil, regardless of the state selected above. Latest editions appear first.')}</p>{!grupos.length && <p className="dl-vazio">{t('Nenhum arquivo detalhado com essa busca.','No detailed files match this search.')}</p>}{grupos.map((g) => <div className="dl-grupo" key={g.area.id}><h4 className="dl-sub">{pick(g.area.nome,g.area.nome_en)}</h4><Lista arquivos={g.itens} base={BASE_DADOS} limite={q ? 50 : 6} /></div>)}<h4 className="dl-sub">{t('Dicionário dos complementos','Supplement dictionary')}</h4><Lista arquivos={m.arquivos.filter((a) => a.tipo==='dicionario' && a.escopo==='detalhado')} base={BASE_DADOS} /></details>
+    <details id="dl-detalhes" className="dl-avancado" open={detalhesAbertos} onToggle={(e) => setDetalhesAbertos(e.currentTarget.open)}><summary>{t('Arquivos detalhados de abrangência nacional','Detailed files with national coverage')}</summary><p className="dl-intro">{t('Edições da Pesquisa de Informações Básicas Municipais (MUNIC) e da Declaração das Contas Anuais (DCA), a partir de 2013, em CSV e Parquet. A organização é por edição, da mais recente para a mais antiga.','Editions of the Survey of Basic Municipal Information (MUNIC) and the Annual Accounts Declaration (DCA), from 2013 onwards, in CSV and Parquet. Editions are listed from newest to oldest.')}</p>{!grupos.length && <p className="dl-vazio">{t('Nenhum arquivo detalhado corresponde à busca.','No detailed files match this search.')}</p>}{grupos.map((g) => <div className="dl-grupo" key={g.area.id}><h3 className="dl-sub">{pick(g.area.nome,g.area.nome_en)}</h3><Lista arquivos={g.itens} base={BASE_DADOS} limite={q ? 50 : 6} /></div>)}<h3 className="dl-sub">{t('Dicionário dos arquivos detalhados','Detailed file dictionary')}</h3><Lista arquivos={m.arquivos.filter((a) => a.tipo==='dicionario' && a.escopo==='detalhado')} base={BASE_DADOS} /></details>
     <ApiDados uf={uf} area={area} rede={rede} municipio={municipio} />
-    <Secao id="dl-guia" titulo={t('Como usar os arquivos','How to use the files')}><Guia m={m} metodologia={metodologia} base={m.base_ipca} /></Secao>
-    <p className="dl-rodape">{t(`Arquivos gerados em ${quando}. Todos são pré-calculados; escolher e baixar não executa consultas.`,`Files generated on ${quando}. All files are pre-computed; choosing and downloading runs no queries.`)}</p>
+    <Secao id="dl-guia" titulo={t('Documentação e metodologia','Documentation and methodology')}><Guia m={m} metodologia={metodologia} base={m.base_ipca} /></Secao>
     <Integridade m={{...m,arquivos}} />
   </>;
 }
@@ -383,5 +416,5 @@ export function Downloads() {
   useIdioma();
   const lido=useCallback((b: unknown) => validarManifesto(b),[]);
   const man=useJson(URL_MANIFESTO,true,lido);
-  return <div className="downloads-painel"><h1>{t('Baixar dados municipais','Download municipal data')}</h1><p className="dl-sub-titulo">{t('Desde 2013, com uma linha por município e ano. Escolha o conteúdo, o local e o formato.','From 2013 onwards, one row per municipality and year. Choose content, location and format.')}</p>{man.erro && <Estado erro={man.erro} mensagem={t('Não foi possível carregar a lista de arquivos.','Could not load the file list.')} tentarNovamente={man.recarregar} />}{man.carregando && <p role="status">{t('Carregando a lista de arquivos…','Loading the file list…')}</p>}{man.dados && <Conteudo m={man.dados.manifesto} descartados={man.dados.descartados} />}</div>;
+  return <div className="downloads-painel"><h1>{t('Catálogo de dados municipais','Municipal data catalog')}</h1><p className="dl-sub-titulo">{t('Conjuntos de indicadores municipais de fontes oficiais, com arquivos para download, dicionários de dados e acesso por API.','Municipal indicator datasets from official sources, with downloadable files, data dictionaries and API access.')}</p>{man.erro && <Estado erro={man.erro} mensagem={t('Não foi possível carregar o catálogo de dados.','The data catalog could not be loaded.')} tentarNovamente={man.recarregar} />}{man.carregando && <p role="status">{t('Carregando o catálogo de dados…','Loading the data catalog…')}</p>}{man.dados && <Conteudo m={man.dados.manifesto} descartados={man.dados.descartados} />}</div>;
 }

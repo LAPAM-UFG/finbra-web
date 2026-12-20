@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {dataLocal,nomeArquivo} from '../src/exportar';
-import {nomeArquivoDownload} from '../src/downloads';
+import {nomeArquivoDownload, textoCatalogoDownload} from '../src/downloads';
 import {definirIdioma} from '../src/idioma';
 import {unidadePublica} from '../src/rotulos_publicos';
 import {criarAberturaPaineis} from '../src/abertura_paineis';
@@ -23,17 +23,22 @@ test('nome exportado acompanha a data local na noite em que UTC já virou o dia'
  }finally{if(anterior===undefined)delete process.env.TZ;else process.env.TZ=anterior;}
 });
 
-test('cartão e nome acessível usam o mesmo nome público, mesmo com prefixo Base enxuta',()=>{
+test('o catálogo padroniza nomes temáticos e rótulos de edições anteriores',()=>{
  for(const [area,pt,en]of [['trabalho','Mercado de trabalho','Labour market'],['gestao','Gestão pública','Public management'],['clima','Clima','Climate']]){
   const a={area,nome:'Base enxuta — '+area,nome_en:'Lean base — '+area};
-  assert.equal(nomeArquivoDownload(a),'Base enxuta — '+pt);assert.equal(nomeArquivoDownload(a,true),'Lean base — '+en);
+  assert.equal(nomeArquivoDownload(a),pt);assert.equal(nomeArquivoDownload(a,true),en);
   // Descrições antigas dos cartões também trazem somente o identificador do tema.
   assert.equal(nomeArquivoDownload({area,nome:area+' — SP',nome_en:''}),pt+' — SP');
   assert.equal(nomeArquivoDownload({area,nome:area+' — SP',nome_en:''},true),en+' — SP');
  }
- assert.equal(nomeArquivoDownload({area:'saude',nome:'Base enxuta — Saúde',nome_en:'Health'}),'Base enxuta — Saúde');
+ assert.equal(nomeArquivoDownload({area:'saude',nome:'Base enxuta — Saúde',nome_en:'Health'}),'Saúde');
  assert.equal(nomeArquivoDownload({area:'trabalho',nome:'Mercado de trabalho — SP',nome_en:''}),'Mercado de trabalho — SP');
  assert.equal(nomeArquivoDownload({area:'trabalho',nome:'Mercado de trabalho — SP',nome_en:''},true),'Labour market — SP');
+ const base={area:null,nome:'Base enxuta — Brasil',nome_en:'Base enxuta — Brasil'};
+ assert.equal(nomeArquivoDownload(base),'Base integrada de indicadores municipais — Brasil');
+ assert.equal(nomeArquivoDownload(base,true),'Integrated municipal indicator dataset — Brazil');
+ assert.equal(textoCatalogoDownload('Como usar a base enxuta',true),'Guide to the integrated municipal dataset');
+ assert.equal(textoCatalogoDownload('Consulte a base enxuta.'),'Consulte a base integrada de indicadores municipais.');
 });
 
 test('unidades compostas restantes são localizadas sem modificar símbolos monetários',async()=>{
