@@ -6,9 +6,9 @@ Cobre os 7 anexos da DCA de 2013 em diante, mais PIB municipal (IBGE) e IPCA (Ba
 
 **Site:** https://finbra-web.luanviniciusbernardelli.workers.dev
 
-**[Baixar dados municipais](https://finbra-web.luanviniciusbernardelli.workers.dev/downloads):** base enxuta desde 2013, com 297 variáveis, Stata/R/CSV/Parquet, recortes por UF/tema e dicionário curto. MUNIC/DCA completas ficam em uma seção opcional, também desde 2013. Preparação em [pipeline/DOWNLOADS_ENXUTO.md](pipeline/DOWNLOADS_ENXUTO.md).
+**[Catálogo de dados municipais](https://finbra-web.luanviniciusbernardelli.workers.dev/downloads)** reúne a base integrada de indicadores municipais desde 2013, conjuntos temáticos, dicionários de dados e arquivos detalhados da MUNIC e da DCA. Os formatos de distribuição incluem CSV, Parquet, R e Stata, com recortes por unidade da Federação e por tema. O [guia de preparação](pipeline/DOWNLOADS_ENXUTO.md) descreve a geração dos arquivos.
 
-**[Educação](https://finbra-web.luanviniciusbernardelli.workers.dev/educacao):** 77 indicadores desde 2013: matrículas e percentuais por sexo/cor/raça, inclusão, docentes por escola, turmas, infraestrutura, ensino integral, trajetória e Ideb. Busca municipal por nome ou código IBGE, com estado opcional. O arquivo temático completo está nos downloads e na [API pública para R e Stata](worker/API_DADOS.md); a seleção principal preserva seus 297 indicadores. Fontes, preparação e agregação em [pipeline/EDUCACAO.md](pipeline/EDUCACAO.md).
+**[Educação](https://finbra-web.luanviniciusbernardelli.workers.dev/educacao)** apresenta 77 indicadores desde 2013, incluindo matrículas e percentuais por sexo/cor/raça, inclusão, docentes por escola, turmas, infraestrutura, ensino integral, trajetória e Ideb. A busca municipal aceita nome ou código IBGE, com estado opcional. O [conjunto temático](https://finbra-web.luanviniciusbernardelli.workers.dev/downloads?area=educacao) inclui indicadores adicionais à base integrada e está disponível pela [API de dados](worker/API_DADOS.md). Fontes, preparação e agregação em [pipeline/EDUCACAO.md](pipeline/EDUCACAO.md).
 
 ## Como funciona
 
