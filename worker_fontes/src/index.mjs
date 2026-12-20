@@ -1,3 +1,5 @@
+import { receberVacinacao } from './vacinacao.mjs';
+
 const HOST = 'dadosabertos.aneel.gov.br';
 const CATALOGOS = new Set(['relacao-de-empreendimentos-de-geracao-distribuida', 'siga-sistema-de-informacoes-de-geracao-da-aneel']);
 const DATASETS = new Set([...CATALOGOS, '5e0fafd2-21b9-4d5b-b622-40438d40aba2', '6d90b77c-c5f5-4d81-bdec-7bc619494bb9']);
@@ -28,6 +30,7 @@ const erro = (status, texto) => new Response(texto, { status, headers: { 'cache-
 export async function atender(request, env, buscar = fetch) {
   const url = new URL(request.url);
   if (url.pathname === '/health' && request.method === 'GET') return Response.json({ ok: true, servico: 'fontes-oficiais' }, { headers: { 'cache-control': 'no-store' } });
+  if (url.pathname === '/vacinacao/captura' && !url.search) return receberVacinacao(request, env);
   const expected = env.FONTE_TOKEN_SHA256?.trim();
   if (!expected) return erro(503, 'Coleta ainda não configurada');
   const token = request.headers.get('authorization')?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];

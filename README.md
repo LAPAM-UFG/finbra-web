@@ -146,6 +146,13 @@ py pipeline/r2.py enviar
 
 ### Vacinação
 
+A partir do dia 16 de cada mês, a tarefa **FINBRA - Captura de vacinacao** consulta o InfoMS no notebook
+em que foi configurada. O Agendador verifica a pendência às 06h de Brasília e ao entrar no Windows.
+O notebook assina e envia o ZIP com uma chave restrita a essa entrada. O calendário do GitHub às 07h
+processa a próxima captura pendente e publica quando ela e os produtos do painel passam na validação.
+Se o computador estiver offline, o envio ocorre quando voltar a ficar disponível com a sessão iniciada.
+Os registros locais ficam em `%LOCALAPPDATA%\FINBRA\Vacinacao\coletas`.
+
 A rotina `vacinacao` consulta o InfoMS para todos os anos fechados desde 2015. Se o InfoMS estiver indisponível
 para o executor, rode `py pipeline/vacinacao_baixar.py --brutos <pasta>/brutos/vacinacao` em uma conexão com
 acesso ao painel oficial e use uma pasta nova para a coleta. No ZIP `captura-vacinacao.zip`, inclua as pastas

@@ -3,6 +3,10 @@
   "name": "finbra-fontes",
   "main": "src/index.mjs",
   "compatibility_date": "2026-09-01",
+  "r2_buckets": [{ "binding": "VACINACAO", "bucket_name": "lapam-finbra" }],
+  "vars": {
+    "VACINACAO_CHAVE_PUBLICA": "BCRqu0v+Xy5aAeN5y3S2zePDio3+bZF4EKNfnKPlKg16DunQIpuWWcu4egubXUB3Vlf45rHiAjpzoJ6l2ZKOrwk="
+  },
   "placement": { "region": "aws:sa-east-1" },
   "observability": { "enabled": true }
 }

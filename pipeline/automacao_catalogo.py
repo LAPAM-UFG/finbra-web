@@ -43,7 +43,7 @@ EXISTENTES = {'siconfi', 'siconfi_lrf', 'ipca', 'bolsa_familia', 'caged', 'caged
 DERIVADAS = {'populacao_declarada', 'assistencia', 'munic_painel'}
 
 
-def selecionar(ids=None, agora=None):
+def selecionar(ids=None, agora=None, vacinacao_pendente=None):
     if ids:
         if ids == ['todas']:return list(ROTINAS)
         desconhecidas = set(ids) - POR_ID.keys()
@@ -52,7 +52,12 @@ def selecionar(ids=None, agora=None):
     agora = agora or datetime.now(ZoneInfo('America/Sao_Paulo'))
     if agora.tzinfo is None:raise ValueError('O calendário exige uma data com fuso horário')
     dia = agora.astimezone(ZoneInfo('America/Sao_Paulo')).day
-    return [r for r in ROTINAS if r.dia == dia]
+    selecionadas = [r for r in ROTINAS if r.dia == dia]
+    if vacinacao_pendente is not None:
+        selecionadas = [r for r in selecionadas if r.id != 'vacinacao']
+        if vacinacao_pendente:
+            selecionadas.append(POR_ID['vacinacao'])
+    return selecionadas
 
 
 def validar_cobertura(manifesto):
@@ -64,5 +69,8 @@ def validar_cobertura(manifesto):
 
 if __name__=='__main__':
     import argparse,json
-    p=argparse.ArgumentParser();p.add_argument('--rotinas',nargs='*');args=p.parse_args()
-    print(json.dumps([r.id for r in selecionar(args.rotinas)]))
+    p=argparse.ArgumentParser();p.add_argument('--rotinas',nargs='*')
+    p.add_argument('--vacinacao-pendente', choices=['sim','nao'])
+    args=p.parse_args()
+    pendente = {'sim': True, 'nao': False, None: None}[args.vacinacao_pendente]
+    print(json.dumps([r.id for r in selecionar(args.rotinas, vacinacao_pendente=pendente)]))

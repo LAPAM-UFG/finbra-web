@@ -31,16 +31,36 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       rotinas: ${{ steps.plano.outputs.rotinas }}
+      vacinacao_pendente: ${{ steps.fila.outputs.pendente }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - id: fila
+        name: Conferir se chegou uma captura de vacinação do notebook
+        if: ${{ github.event_name == 'schedule' || (inputs.captura_vacinacao == '' && (inputs.rotina == 'vacinacao' || inputs.rotina == 'todas')) }}
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          python -m pip install --disable-pip-version-check 'boto3>=1.35'
+          pendente=$(python pipeline/fila_vacinacao.py pendente)
+          echo "pendente=$pendente" >> "$GITHUB_OUTPUT"
+          if [ "$pendente" = sim ]; then
+            echo 'Há uma captura de vacinação para validar.'
+          else
+            echo 'Nenhuma captura nova de vacinação aguardando publicação.'
+          fi
       - id: plano
         name: Selecionar as fontes do dia
         env:
           ROTINA: ${{ inputs.rotina || 'calendario' }}
           CAPTURA_VACINACAO: ${{ inputs.captura_vacinacao }}
+          VACINACAO_PENDENTE: ${{ steps.fila.outputs.pendente }}
         run: |
           if [[ -n "$CAPTURA_VACINACAO" && ( "$ROTINA" != vacinacao || ! "$CAPTURA_VACINACAO" =~ ^[0-9a-f]{40}$ ) ]]; then
             echo 'A captura exige a rotina vacinacao e o SHA completo de um commit do repositório.' >&2
@@ -48,6 +68,7 @@ jobs:
           fi
           args=()
           if [ "$ROTINA" != calendario ]; then args+=(--rotinas "$ROTINA"); fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then args+=(--vacinacao-pendente "${VACINACAO_PENDENTE:-nao}"); fi
           echo "rotinas=$(python pipeline/automacao_catalogo.py "${args[@]}")" >> "$GITHUB_OUTPUT"
   atualizar:
     needs: calendario
@@ -99,7 +120,7 @@ jobs:
           python -m unittest discover -s pipeline -p 'testes_atualizacao*.py'
           python -m unittest discover -s pipeline -p 'testes_automacao*.py'
           python -m compileall -q pipeline
-          node --test worker_fontes/testes/ponte.test.mjs
+          node --test worker_fontes/testes/*.test.mjs
           npm run build --prefix web
       - name: Trazer a captura oficial de vacinação do commit informado
         if: ${{ matrix.rotina == 'vacinacao' && inputs.captura_vacinacao != '' }}
@@ -111,6 +132,13 @@ jobs:
           git show "${CAPTURA_VACINACAO}:captura-vacinacao.zip" > "$arquivo"
           sha256sum "$arquivo"
           echo "ARQUIVO_CAPTURA_VACINACAO=$arquivo" >> "$GITHUB_ENV"
+      - name: Trazer a captura de vacinação recebida do notebook
+        if: ${{ matrix.rotina == 'vacinacao' && inputs.captura_vacinacao == '' && needs.calendario.outputs.vacinacao_pendente == 'sim' }}
+        run: |
+          arquivo="$RUNNER_TEMP/captura-vacinacao.zip"
+          python pipeline/fila_vacinacao.py baixar "$arquivo"
+          echo "ARQUIVO_CAPTURA_VACINACAO=$arquivo" >> "$GITHUB_ENV"
+          echo "CAPTURA_RECEBIDA=$arquivo" >> "$GITHUB_ENV"
       - name: Conferir a fonte e atualizar todos os produtos afetados
         env:
           PUBLICAR: ${{ github.event_name == 'schedule' || inputs.publicar }}
@@ -120,6 +148,9 @@ jobs:
           if [ "$PUBLICAR" = true ]; then args+=(--publicar); fi
           if [ -n "${ARQUIVO_CAPTURA_VACINACAO:-}" ]; then args+=(--captura-vacinacao "$ARQUIVO_CAPTURA_VACINACAO"); fi
           python pipeline/automatizar_demais_bases.py --raiz "$ATUALIZACAO_RAIZ" --rotinas "$ROTINA" --rscript "$(command -v Rscript)" "${args[@]}"
+          if [ "$PUBLICAR" = true ] && [ -n "${CAPTURA_RECEBIDA:-}" ]; then
+            python pipeline/fila_vacinacao.py confirmar "$CAPTURA_RECEBIDA" "$ATUALIZACAO_RAIZ/resultado.json"
+          fi
       - name: Guardar resultado e auditorias
         if: always()
         uses: actions/upload-artifact@v7

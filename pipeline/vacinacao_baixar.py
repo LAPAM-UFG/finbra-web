@@ -324,6 +324,26 @@ def coletar_ano(ano: int, raiz: Path) -> dict:
             time.sleep(2 ** tentativa)
 
 
+def empacotar_captura(pacote: Path, raiz: Path, anos: list[int]) -> None:
+    raiz = validar_raiz(raiz)
+    temporario = pacote.with_suffix('.zip.parte')
+    with ZipFile(temporario, 'w') as zipado:
+        for ano in anos:
+            pasta = destino_em_raiz(raiz, raiz / str(ano))
+            arquivo = destino_em_raiz(raiz, pasta / 'manifesto.json')
+            manifesto = json.loads(arquivo.read_bytes())
+            if manifesto.get('ano') != ano or not manifesto.get('completo'):
+                raise ValueError(f'Captura incompleta em {ano}')
+            zipado.write(arquivo, f'{ano}/manifesto.json')
+            for i in range(len(manifesto['plano'])):
+                nome = f'pagina_{i:04d}.json.gz'
+                pagina = destino_em_raiz(raiz, pasta / nome)
+                if not pagina_valida(manifesto, i, pagina):
+                    raise ValueError(f'Pagina invalida em {ano}/{nome}')
+                zipado.write(pagina, f'{ano}/{nome}')
+    temporario.replace(pacote)
+
+
 def faixa(texto: str) -> list[int]:
     a, _, b = texto.partition("-")
     return list(range(int(a), int(b or a) + 1))
@@ -333,6 +353,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--anos", default=f"{ANOS[0]}-{ANOS[1]}", help="ex.: 2015-2025 ou 2024")
     p.add_argument("--brutos", default=str(BRUTOS_PADRAO))
+    p.add_argument("--pacote", type=Path, help="ZIP de saída para importar a captura")
     a = p.parse_args()
     anos = faixa(a.anos)
     if not all(ANOS[0] <= x <= ANOS[1] for x in anos):
@@ -340,6 +361,8 @@ def main():
     try:
         for ano in anos:
             coletar_ano(ano, Path(a.brutos))
+        if a.pacote is not None:
+            empacotar_captura(a.pacote, Path(a.brutos), anos)
     except ValueError as e:
         sys.exit(str(e))
 
