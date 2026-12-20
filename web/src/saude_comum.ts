@@ -479,6 +479,8 @@ export type FonteMeta = {
   /** APS: primeiro e último ano de cada série (ab até 2020, aps de 2021 em diante, acs) */
   series?: Record<string, [number, number]>;
   processado_em?: string;
+  /** Vacinação: data e hora da captura oficial por ano de referência. */
+  capturas_por_ano?: Record<string, string>;
   /** anos incluídos que a fonte ainda marca como preliminares (opcional) */
   preliminares?: number[];
   /** anos que o DATASUS só publica como preliminares e que o painel não usa (só arquivos finais) */

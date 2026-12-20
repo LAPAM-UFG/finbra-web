@@ -72,6 +72,17 @@ test('ano=ultimo só acompanha abas da própria Saúde', () => {
   }
 });
 
+test('ao trocar de painel, o ano pedido prevalece sobre a edição exibida por falta de dados', () => {
+  const saneamento = '?uf=GO&cod=5208707&ano=2024&ano_pedido=2026';
+  const educacao = '?uf=GO&cod=5208707&ano=2025&ano_pedido=2026';
+  const anoPedido = { uf: 'GO', cod: '5208707', ano: '2026' };
+  assert.deepEqual(params(buscaEntreAreas(saneamento, 'saneamento', 'raiox')), anoPedido);
+  assert.deepEqual(params(buscaEntreAreas(saneamento, 'saneamento', 'educacao')), anoPedido);
+  assert.deepEqual(params(buscaEntreAreas(educacao, 'educacao', 'raiox')), anoPedido);
+  assert.deepEqual(params(buscaEntreAreas(saneamento, 'saneamento', 'munic')), { uf: 'GO', cod: '5208707' });
+  assert.equal(params(buscaEntreAreas('?ano=2024&ano_pedido=inválido', 'saneamento', 'raiox')).ano, '2024');
+});
+
 test('as áreas preservam seus filtros próprios sem importar escolhas de outras páginas', () => {
   assert.deepEqual(params(buscaEntreAreas('?pesq=munic&uf=DF&cod=5300108&ano=2024&var=x', 'munic', 'munic')), { pesq: 'munic', uf: 'DF', cod: '5300108', ano: '2024' });
   assert.deepEqual(params(buscaEntreAreas('?uf=GO&cod=5208707&ano=2024&variavel=temperatura&grupo=x', 'clima', 'clima')), { uf: 'GO', cod: '5208707', ano: '2024', variavel: 'temperatura' });
