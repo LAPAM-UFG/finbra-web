@@ -1,11 +1,10 @@
 import { buscarDados as fetch } from '../buscar_dados';
-import { useSearchParams } from 'react-router-dom';
-import { COD_UF } from '../munic_painel';
-import { REDES_EDUCACAO,redeEducacaoValida,type RedeEducacao } from '../educacao_rede';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { REDES_EDUCACAO, type RedeEducacao } from '../educacao_rede';
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import '../downloads.css';
 import {
-  nomeArquivoDownload, nomeBaseIntegrada, textoCatalogoDownload, arquivoDoRecorte, ordenarDetalhados, validarCatalogo, validarPrevia, COD_BRASILIA, COD_NORONHA, faixaAnos, filtrarArquivos, filtrarDicionario, formatoDisponivel, formatosBase, indexarDicionario, POR_PAGINA, tamanho, urlArquivo, validarDicionario, validarManifesto,
+  nomeArquivoDownload, nomeBaseIntegrada, textoCatalogoDownload, arquivoDoRecorte, ordenarDetalhados, validarCatalogo, validarPrevia, COD_BRASILIA, COD_NORONHA, faixaAnos, filtrarArquivos, filtrarDicionario, indexarDicionario, lerSelecaoDownload, POR_PAGINA, tamanho, urlArquivo, validarDicionario, validarManifesto,
   type PreviaDl, type ArquivoDl, type EntradaDic, type Formato, type IndiceDic, type ManifestoDl,
 } from '../downloads';
 import { Estado } from '../components/Kpi';
@@ -287,37 +286,25 @@ const rolar = (id: string) => document.getElementById(id)?.scrollIntoView({ beha
 
 function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   const en=idioma()==='en';
-  const [parametros,setParametros]=useSearchParams();
-  const painel=m.arquivos.filter((a) => a.tipo==='painel');
-  const formatos=formatosBase(painel);
-  const ufs=[...new Set(painel.flatMap((a) => a.uf ? [a.uf] : []))].sort();
-  const areaPedida=parametros.get('area') ?? '';
-  const ufPedida=(parametros.get('uf') ?? '').toUpperCase();
-  const redePedida=parametros.get('rede') ?? 'todas';
-  const formatoPedido=parametros.get('formato');
-  const area=m.areas.some(a => a.id===areaPedida) ? areaPedida : '';
-  const uf=ufs.includes(ufPedida) ? ufPedida : '';
-  const rede=area==='educacao' && redeEducacaoValida(redePedida) ? redePedida : 'todas';
-  const fmt=formatos.find(f => f===formatoPedido) ?? formatoDisponivel('csv.zip',painel);
-  const municipioPedido=parametros.get('cod') ?? '';
-  const municipio=/^\d{7}$/.test(municipioPedido) && (!uf || municipioPedido.slice(0,2)===String(COD_UF[uf])) ? municipioPedido : undefined;
+  const { pathname, search } = useLocation();
+  const [parametros, setParametros] = useSearchParams();
+  const { area, uf, rede, formato: fmt, municipio, formatos, ufs, normalizados } = lerSelecaoDownload(m, parametros);
+  const buscaAtual = parametros.toString();
+  const buscaNormalizada = normalizados.toString();
   const governo=parametros.get('governo')==='1';
 
   useEffect(() => {
-    const proxima=new URLSearchParams(parametros);
-    for (const [chave, valor] of [['area',area],['uf',uf],['rede',area==='educacao'?rede:''],['formato',formatoPedido ? fmt : '']]) {
-      if (valor) proxima.set(chave,valor);
-      else proxima.delete(chave);
-    }
-    if (uf && municipioPedido && !municipio) proxima.delete('cod');
-    if (proxima.toString()!==parametros.toString()) setParametros(proxima,{replace:true,preventScrollReset:true});
-  },[area,uf,rede,formatoPedido,fmt,municipioPedido,municipio,parametros,setParametros]);
+    if (buscaNormalizada === buscaAtual) return;
+    // Uma escolha mais recente pode já ter atualizado o endereço.
+    if (window.location.pathname !== pathname || window.location.search !== search) return;
+    setParametros(buscaNormalizada, { replace: true, preventScrollReset: true });
+  }, [buscaAtual, buscaNormalizada, pathname, search, setParametros]);
 
-  const mudar=(chave: 'area'|'uf'|'rede'|'formato', valor: string) => {
-    const proxima=new URLSearchParams(window.location.search);
+  const mudar = (chave: 'area' | 'uf' | 'rede' | 'formato', valor: string) => {
+    const proxima = new URLSearchParams(window.location.search);
     if (valor) proxima.set(chave,valor);
     else proxima.delete(chave);
-    setParametros(proxima,{preventScrollReset:true});
+    setParametros(lerSelecaoDownload(m, proxima).normalizados, { preventScrollReset: true });
   };
   const [busca,setBusca]=useState(''); const q=useDeferredValue(busca);
   const [dicAberto,setDicAberto]=useState(false); const [dicArea,setDicArea]=useState('');

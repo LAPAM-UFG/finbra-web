@@ -4,6 +4,7 @@
  * caminho sob gold/downloads/, sem "..", sem esquema, sem barra invertida e com sha256 válido.
  */
 import {redeEducacaoValida,type RedeEducacao} from './educacao_rede.ts';
+import { COD_UF } from './munic_painel.ts';
 import rotulos from '../../shared/rotulos_publicos.json' with {type:'json'};
 
 export const nomeBaseIntegrada = (ingles = false) => ingles
@@ -256,6 +257,35 @@ export const formatoDisponivel = (pedido: FormatoBase, arquivos: ArquivoDl[]): F
  const disponiveis = formatosBase(arquivos);
  return disponiveis.includes(pedido) ? pedido : disponiveis[0] ?? 'csv.zip';
 };
+
+/** Aplica as mesmas regras aos links recebidos e às escolhas feitas no catálogo. */
+export function lerSelecaoDownload(m: ManifestoDl, parametros: URLSearchParams) {
+  const painel = m.arquivos.filter((a) => a.tipo === 'painel');
+  const formatos = formatosBase(painel);
+  const ufs = [...new Set(painel.flatMap((a) => a.uf ? [a.uf] : []))].sort();
+  const areaPedida = parametros.get('area') ?? '';
+  const ufPedida = (parametros.get('uf') ?? '').toUpperCase();
+  const redePedida = parametros.get('rede') ?? 'todas';
+  const formatoPedido = parametros.get('formato');
+  const municipioPedido = parametros.get('cod') ?? '';
+  const area = m.areas.some((a) => a.id === areaPedida) ? areaPedida : '';
+  const uf = ufs.includes(ufPedida) ? ufPedida : '';
+  const rede = area === 'educacao' && redeEducacaoValida(redePedida) ? redePedida : 'todas';
+  const formato = formatos.find((f) => f === formatoPedido) ?? formatoDisponivel('csv.zip', painel);
+  const municipio = /^\d{7}$/.test(municipioPedido) && (!uf || municipioPedido.slice(0, 2) === String(COD_UF[uf]))
+    ? municipioPedido : undefined;
+
+  const normalizados = new URLSearchParams(parametros);
+  for (const [chave, valor] of Object.entries({
+    area, uf, rede: area === 'educacao' ? rede : '', formato: formatoPedido ? formato : '',
+  })) {
+    if (valor) normalizados.set(chave, valor);
+    else normalizados.delete(chave);
+  }
+  if (uf && municipioPedido && !municipio) normalizados.delete('cod');
+
+  return { area, uf, rede, formato, municipio, formatos, ufs, normalizados };
+}
 
 /** Nunca troca silenciosamente uma UF por Brasil, nem um tema pela base completa. */
 export const arquivoDoRecorte = (arquivos: ArquivoDl[], area: string, uf: string, formato: FormatoBase,rede:RedeEducacao='todas'): ArquivoDl | undefined =>

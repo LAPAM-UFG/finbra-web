@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { caminhoSeguro, urlArquivo, validarManifesto, validarDicionario, indexarDicionario, filtrarDicionario, filtrarArquivos, faixaAnos, formatoDisponivel, formatosBase, arquivoDoRecorte, validarCatalogo, validarPrevia, ordenarDetalhados } from '../src/downloads';
+import { caminhoSeguro, urlArquivo, validarManifesto, validarDicionario, indexarDicionario, filtrarDicionario, filtrarArquivos, faixaAnos, formatoDisponivel, formatosBase, arquivoDoRecorte, validarCatalogo, validarPrevia, ordenarDetalhados, lerSelecaoDownload } from '../src/downloads';
 import { buscaEntreAreas } from '../src/navegacao';
 
 const arquivo = {id:'br_csv',tipo:'painel',area:null,nome:'Brasil',nome_en:'Brazil',descricao:'Base anual',descricao_en:'Annual panel',formato:'csv.zip',caminho:'gold/downloads/br_abcdef.csv.zip',bytes:100,sha256:'a'.repeat(64),linhas:10,variaveis:4,ano_de:2020,ano_ate:2024,uf:null};
@@ -80,6 +80,29 @@ test('UF e tema só selecionam o arquivo exato, sem fallback nacional',()=>{
  assert.equal(arquivoDoRecorte(files,'saude','SP','csv.zip'),undefined);
  assert.equal(arquivoDoRecorte(files,'','GO','csv.zip'),undefined);
  assert.equal(arquivoDoRecorte(files,'saude','','csv.zip')?.id,'saude_br');
+});
+
+test('trocar de Educação para outro tema aplica o próximo formato ao recorte correto', () => {
+ const rds = {...arquivo, id:'go_rds', formato:'rds', uf:'GO'};
+ const parquet = {...arquivo, id:'go_parquet', formato:'parquet', uf:'GO'};
+ const saneamento = {...parquet, id:'saneamento_go_parquet', area:'saneamento', tipo:'area'};
+ const m = validarManifesto({
+  ...manifesto,
+  areas:[{...manifesto.areas[0], id:'educacao'}, {...manifesto.areas[0], id:'saneamento'}],
+  arquivos:[arquivo,rds,parquet,saneamento],
+ }).manifesto;
+ const atual = new URLSearchParams('area=educacao&rede=municipal&formato=rds&uf=go&cod=5208707&ano=2020');
+ assert.equal(lerSelecaoDownload(m, atual).rede, 'municipal');
+
+ atual.set('area', 'saneamento');
+ const trocaDeTema = lerSelecaoDownload(m, atual).normalizados;
+ assert.equal(trocaDeTema.has('rede'), false);
+ assert.equal(trocaDeTema.get('formato'), 'rds');
+ trocaDeTema.set('formato', 'parquet');
+ const { area, uf, formato, rede, municipio, normalizados } = lerSelecaoDownload(m, trocaDeTema);
+ assert.equal(municipio, '5208707');
+ assert.equal(normalizados.get('ano'), '2020');
+ assert.equal(arquivoDoRecorte(m.arquivos, area, uf, formato, rede)?.id, saneamento.id);
 });
 
 test('catálogo da UF recusa outro território ou referência fora do prefixo',()=>{
