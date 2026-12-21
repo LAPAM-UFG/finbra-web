@@ -1,7 +1,7 @@
 import { buscarDados as fetch } from '../buscar_dados';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { REDES_EDUCACAO, type RedeEducacao } from '../educacao_rede';
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { startTransition, useCallback, useDeferredValue, useEffect, useId, useMemo, useOptimistic, useState, type MouseEventHandler, type ReactNode } from 'react';
 import '../downloads.css';
 import {
   nomeArquivoDownload, nomeBaseIntegrada, textoCatalogoDownload, arquivoDoRecorte, ordenarDetalhados, validarCatalogo, validarPrevia, COD_BRASILIA, COD_NORONHA, faixaAnos, filtrarArquivos, filtrarDicionario, indexarDicionario, lerSelecaoDownload, POR_PAGINA, tamanho, urlArquivo, validarDicionario, validarManifesto,
@@ -64,7 +64,9 @@ function Ico({ nome }: { nome: 'baixar' | 'busca' }) {
   );
 }
 
-function Arquivo({ a, base, destaque = false }: { a: ArquivoDl; base: string; destaque?: boolean }) {
+function Arquivo({ a, base, destaque = false, aoBaixar }: {
+  a: ArquivoDl; base: string; destaque?: boolean; aoBaixar?: MouseEventHandler<HTMLAnchorElement>;
+}) {
   const href = urlArquivo(a.caminho, base);
   const f = FORMATO[a.formato];
   const nome = nomeArquivoDownload(a,idioma()==='en');
@@ -86,7 +88,7 @@ function Arquivo({ a, base, destaque = false }: { a: ArquivoDl; base: string; de
         </dl>
       </div>
       {href && (
-        <a className="botao dl-baixar" href={href} download aria-label={`${t('Baixar', 'Download')} ${nome}, ${f.nome()}, ${tam}`}>
+        <a className="botao dl-baixar" href={href} download onClick={aoBaixar} onAuxClick={aoBaixar} aria-label={`${t('Baixar', 'Download')} ${nome}, ${f.nome()}, ${tam}`}>
           <Ico nome="baixar" />
           <span>{t('Baixar', 'Download')}</span>
           <small>{tam}</small>
@@ -287,7 +289,8 @@ const rolar = (id: string) => document.getElementById(id)?.scrollIntoView({ beha
 function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   const en=idioma()==='en';
   const { pathname, search } = useLocation();
-  const [parametros, setParametros] = useSearchParams();
+  const [parametrosDaRota, setParametros] = useSearchParams();
+  const [parametros, mostrarParametros] = useOptimistic(parametrosDaRota);
   const { area, uf, rede, formato: fmt, municipio, formatos, ufs, normalizados } = lerSelecaoDownload(m, parametros);
   const buscaAtual = parametros.toString();
   const buscaNormalizada = normalizados.toString();
@@ -304,7 +307,19 @@ function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
     const proxima = new URLSearchParams(window.location.search);
     if (valor) proxima.set(chave,valor);
     else proxima.delete(chave);
-    setParametros(lerSelecaoDownload(m, proxima).normalizados, { preventScrollReset: true });
+    const novos = lerSelecaoDownload(m, proxima).normalizados;
+    startTransition(() => {
+      // O botão acompanha os seletores enquanto o roteador aplica a nova URL à página.
+      mostrarParametros(novos);
+      setParametros(novos, { preventScrollReset: true });
+    });
+  };
+  const validarDownload: MouseEventHandler<HTMLAnchorElement> = (evento) => {
+    const atual = lerSelecaoDownload(m, new URLSearchParams(window.location.search));
+    if (window.location.pathname !== pathname ||
+      atual.area !== area || atual.uf !== uf || atual.rede !== rede || atual.formato !== fmt) {
+      evento.preventDefault();
+    }
   };
   const [busca,setBusca]=useState(''); const q=useDeferredValue(busca);
   const [dicAberto,setDicAberto]=useState(false); const [dicArea,setDicArea]=useState('');
@@ -368,7 +383,7 @@ function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
         <div className="dl-campo"><label htmlFor={id+'-fmt'}>{t('Formato','Format')}</label><select id={id+'-fmt'} value={fmt} onChange={e => mudar('formato',e.target.value)}>{formatos.map(f => <option key={f} value={f}>{FORMATO[f].nome()}</option>)}</select></div>
       </div>
       {escolhido ? <>
-        <ul className="dl-lista"><Arquivo a={escolhido} base={BASE_DADOS} destaque /></ul>
+        <ul className="dl-lista"><Arquivo a={escolhido} base={BASE_DADOS} destaque aoBaixar={validarDownload} /></ul>
         <div className="dl-acoes"><button type="button" className="botao-leve" onClick={() => mostrarDic(area)}>{t('Consultar dicionário de dados','View data dictionary')}</button><span className="dl-ajuda">{fmt==='csv.zip' ? t('Extraia o ZIP antes de importar o CSV.','Extract the ZIP before importing the CSV.') : FORMATO[fmt].dica()}</span></div>
         <Previa key={escolhido.previa?.caminho ?? escolhido.id} arquivo={escolhido} pedido={pedidoPrevia.area===area && pedidoPrevia.uf===uf ? pedidoPrevia.sequencia : 0} />
         <p className="dl-ajuda">{t('A disponibilidade dos dados varia por fonte, variável e território. Consulte a cobertura na prévia e no dicionário.','Data availability varies by source, variable and territory. Consult the preview and the dictionary for coverage.')}{escolhido.ano_ate===new Date(m.gerado_em).getFullYear() && ` ${t(`Os dados de ${escolhido.ano_ate} podem estar parciais.`, `Data for ${escolhido.ano_ate} may be partial.`)}`}</p>
