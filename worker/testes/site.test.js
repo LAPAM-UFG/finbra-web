@@ -62,3 +62,35 @@ test('versão congelada conserva bytes e Range mesmo depois da substituição do
  const notModified=await worker.fetch(new Request(url,{headers:{'If-None-Match':etag}}),{...env,DADOS});assert.equal(notModified.status,304);
  const head=await worker.fetch(new Request(url,{method:'HEAD'}),{...env,DADOS});assert.equal(head.status,206);assert.equal(head.headers.get('Content-Length'),'10');assert.equal(head.headers.get('Cache-Control'),'no-store');
 });
+
+const pedirLapam=(path,extra={},host='www.lapamdados.com.br',init={})=>worker.fetch(new Request('https://'+host+path,init),{...env,...extra});
+test('raízes do domínio novo encaminham ao portal; raiz antiga continua no painel',async()=>{
+ for(const host of ['lapamdados.com.br','www.lapamdados.com.br']){
+  const r=await pedirLapam('/',{},host);assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'https://lapam.goias.ufg.br/');
+ }
+ assert.equal((await pedir('/')).headers.get('Location'),'https://site.exemplo/raio-x');
+});
+test('painel novo, aliases, filtros, links sem prefixo e URL sem www',async()=>{
+ const r=await pedirLapam('/painel?uf=GO&cod=5208905');assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'https://www.lapamdados.com.br/painel/raio-x?uf=GO&cod=5208905');
+ const old=await pedirLapam('/downloads?area=financas');assert.equal(old.headers.get('Location'),'https://www.lapamdados.com.br/painel/downloads?area=financas');
+ const a=await pedirLapam('/painel/profissionais?uf=GO');assert.equal(a.headers.get('Location'),'https://www.lapamdados.com.br/painel/educacao/profissionais?uf=GO');
+ const apex=await pedirLapam('/painel/raio-x?uf=GO',{},'lapamdados.com.br');assert.equal(apex.headers.get('Location'),'https://www.lapamdados.com.br/painel/raio-x?uf=GO');
+ const ia=await pedirLapam('/painel/ia?uf=GO&conversa=privada');assert.equal(ia.headers.get('Location'),'https://www.lapamdados.com.br/painel/raio-x?uf=GO');
+ assert.equal((await pedirLapam('/api/ia/estado')).status,503);
+});
+test('deep links e metadados no novo domínio; sitemap e API apontam para o lugar certo',async()=>{
+ const r=await pedirLapam('/painel/trabalho?lang=en');assert.equal(r.status,200);const s=await r.text();
+ assert.match(s,/<title>LAPAM · Labour market/);assert.match(s,/href="https:\/\/www\.lapamdados\.com\.br\/painel\/trabalho"/);
+ const site=await pedirLapam('/sitemap.xml');assert.match(await site.text(),/https:\/\/www\.lapamdados\.com\.br\/painel\/downloads<\/loc>/);
+ assert.equal((await (await pedirLapam('/api')).json()).documentacao,'/painel/downloads#dl-api');
+ assert.equal((await pedirLapam('/painel/not-found')).status,404);
+ assert.equal((await pedirLapam('/painel-invalido')).status,404);
+ assert.equal((await pedirLapam('/favicon.ico')).headers.get('Content-Type'),'image/png');
+});
+test('dados e arquivos continuam na raiz e preservam os bytes e cabeçalhos',async()=>{
+ const DADOS={get:async()=>({body:new Response('1234').body,size:4,httpEtag:'"xyz"'}),head:async()=>({size:4,httpEtag:'"xyz"'})};
+ const r=await pedirLapam('/dados/gold/raiox/catalogo_0123456789abcdef.json',{DADOS});
+ assert.equal(await r.text(),'1234');assert.equal(r.headers.get('ETag'),'"xyz"');assert.match(r.headers.get('Cache-Control'),/immutable/);
+ const ASSETS={fetch:async()=>new Response('export {};',{headers:{'Content-Type':'text/javascript'}})};
+ assert.equal(await (await pedirLapam('/assets/index-Bo5ICAV6.js',{ASSETS})).text(),'export {};');
+});
