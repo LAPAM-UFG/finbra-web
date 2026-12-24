@@ -86,13 +86,13 @@ export function faixa(texto: string) {
 }
 
 /** Troca o idioma; o inglês carrega antes o dicionário do plano de contas (só quando pedido). */
-export async function definirIdioma(novo: Idioma) {
+export async function definirIdioma(novo: Idioma, persistir = true) {
   if (novo === 'en' && !Object.keys(contas).length) contas = (await import('./traducoes/contas.en.json')).default;
   atual = novo;
   document.documentElement.lang = novo === 'en' ? 'en' : 'pt-BR';
   document.title = t('LAPAM · Dados públicos', 'LAPAM · Public data');
   try {
-    localStorage.setItem('idioma', novo);
+    if (persistir) localStorage.setItem('idioma', novo);
   } catch {
     /* armazenamento indisponível: o idioma vale só nesta visita */
   }

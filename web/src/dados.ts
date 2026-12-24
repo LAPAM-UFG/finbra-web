@@ -277,7 +277,7 @@ const DOMINIO_CAMPO: Record<string, Dominio> = {};
 for (const c of ['receita_bruta', 'deducoes', 'receita_liquida', 'receita_corrente', 'receita_capital', 'receita_impostos_taxas',
   'transferencias_correntes', 'fpm', 'icms', 'ipva', 'iptu', 'iss', 'itbi']) DOMINIO_CAMPO[c] = 'receita';
 for (const c of ['despesa_empenhada', 'despesa_liquidada', 'despesa_paga', 'despesa_pessoal', 'investimentos', 'despesa_saude',
-  'despesa_educacao', 'despesa_empenhada_sem_intra', 'despesa_liquidada_sem_intra', 'despesa_paga_sem_intra', 'despesa_intra'])
+  'despesa_educacao', 'despesa_corrente', 'despesa_empenhada_sem_intra', 'despesa_liquidada_sem_intra', 'despesa_paga_sem_intra', 'despesa_intra'])
   DOMINIO_CAMPO[c] = 'despesa';
 for (const c of ['ativo', 'patrimonio_liquido']) DOMINIO_CAMPO[c] = 'patrimonio';
 const dominioCampo = (c: string): Dominio => DOMINIO_CAMPO[c] ?? 'externo';
@@ -471,6 +471,11 @@ const rotas: Record<string, (q: Params) => Promise<unknown>> = {
       const populacao = c === 'pib' ? 'populacao_ibge' : 'populacao';
       colunas.push(`sum(i.${populacao}) FILTER (${ok} AND i.${populacao} > 0)::DOUBLE AS populacao_${c}`);
       colunas.push(`count(*) FILTER (${ok})::INTEGER AS entes_${c}`);
+      // Numerador per capita explicitamente alinhado à população positiva.
+      if (String(q.pc_alinhado) === '1') {
+        colunas.push(`sum(i.${c}) FILTER (${ok} AND i.${populacao} > 0) AS ${c}_pc_num`);
+        if (!NAO_MONETARIOS.has(c)) colunas.push(`sum(i.${c} * b.indice / ip.indice) FILTER (${ok} AND i.${populacao} > 0) AS ${c}_pc_real_num`);
+      }
     }
     for (const par of String(q.pares ?? '').split(',').filter(Boolean)) {
       const [a, b] = par.split('/');

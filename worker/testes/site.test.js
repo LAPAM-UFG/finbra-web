@@ -94,3 +94,17 @@ test('dados e arquivos continuam na raiz e preservam os bytes e cabeçalhos',asy
  const ASSETS={fetch:async()=>new Response('export {};',{headers:{'Content-Type':'text/javascript'}})};
  assert.equal(await (await pedirLapam('/assets/index-Bo5ICAV6.js',{ASSETS})).text(),'export {};');
 });
+
+test('Observatório FPM possui rota, metadados e sitemap próprios sem alterar painel legado',async()=>{
+ const r=await pedirLapam('/fpm?secao=publicacoes&uf=GO');
+ assert.equal(r.status,200);const s=await r.text();
+ assert.match(s,/<title>Observatório do FPM · LAPAM<\/title>/);
+ assert.match(s,/href="https:\/\/www\.lapamdados\.com\.br\/fpm"/);
+ assert.equal((await pedirLapam('/fpm/?uf=GO')).headers.get('Location'),'https://www.lapamdados.com.br/fpm?uf=GO');
+ assert.equal((await pedirLapam('/fpm?ano=2024',{},'lapamdados.com.br')).headers.get('Location'),'https://www.lapamdados.com.br/fpm?ano=2024');
+ assert.match(await (await pedirLapam('/painel/fpm')).text(),/<title>LAPAM · /);
+ assert.match(await (await pedir('/fpm')).text(),/<title>LAPAM · /);
+ const mapa=await (await pedirLapam('/sitemap.xml')).text();
+ for (const path of ['/fpm','/painel/fpm']) assert.ok(mapa.includes('https://www.lapamdados.com.br'+path+'</loc>'));
+ assert.equal((await pedirLapam('/fpm/faixas')).headers.get('Location'),'https://www.lapamdados.com.br/painel/fpm/faixas');
+});

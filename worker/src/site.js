@@ -1,4 +1,4 @@
-import { basePainel, caminhoPainel, PORTAL_LAPAM, DOMINIO_PAINEL } from '../../shared/dominio_site.mjs';
+import { basePainel, caminhoPainel, PORTAL_LAPAM, DOMINIO_PAINEL, observatorioFpm } from '../../shared/dominio_site.mjs';
 import { ALIASES, ROTAS, TITULOS, rotaConhecida } from '../../shared/rotas_site.mjs';
 
 const escapar = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -32,13 +32,19 @@ export function redirecionamentoSite(url, env) {
 export async function paginaSite(request, env, url) {
   const base = basePainel(url.hostname);
   const path = url.pathname;
+  const fpm = observatorioFpm(path, url.hostname);
+  if (fpm && (path !== '/fpm' || url.hostname !== DOMINIO_PAINEL)) {
+    const next = new URL(url); next.hostname = DOMINIO_PAINEL; next.pathname = '/fpm';
+    return Response.redirect(next.href, 308);
+  }
   if (base && path === '/') return Response.redirect(PORTAL_LAPAM, 302);
   if (path === '/api' || path === '/api/') return Response.json({ dados: '/api/dados/v1/', catalogo: '/api/dados/v1/catalogo.json', documentacao: base + '/downloads#dl-api' });
   if (path.startsWith('/api/')) return Response.json({ erro: { codigo: 'rota_inexistente', mensagem: 'Consulte /api/dados/v1/.' } }, { status: 404 });
   if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nDisallow: /dados/\nDisallow: /api/\nSitemap: ${url.origin}/sitemap.xml\n`, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   if (path === '/sitemap.xml') {
-    const caminhos = ROTAS.filter(p => p !== '/' && !ALIASES[p] && !p.includes('/ia'));
-    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + caminhos.map(p => `<url><loc>${escapar((base ? 'https://' + DOMINIO_PAINEL : url.origin) + base + p)}</loc></url>`).join('') + '</urlset>', { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+    const caminhos = ROTAS.filter(p => p !== '/' && !ALIASES[p] && !p.includes('/ia')).map(p => base + p);
+    if (base) caminhos.push('/fpm');
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + caminhos.map(p => `<url><loc>${escapar((base ? 'https://' + DOMINIO_PAINEL : url.origin) + p)}</loc></url>`).join('') + '</urlset>', { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
   }
   if (path === '/favicon.ico') return env.ASSETS.fetch(new Request(new URL('/logo_lapam.png', url), request));
   if (path.startsWith('/assets/') || ['/logo_lapam.png', '/finbra.R'].includes(path)) {
@@ -52,7 +58,7 @@ export async function paginaSite(request, env, url) {
   }
   // Não aplique basename a arquivos/API. Rotas antigas continuam válidas no workers.dev.
   // No novo host, links sem o prefixo conhecidos também são encaminhados ao painel.
-  if (base && path !== base && !path.startsWith(base + '/')) {
+  if (base && !fpm && path !== base && !path.startsWith(base + '/')) {
     if (!rotaConhecida(path.replace(/\/+$/, '')) && !ALIASES[path]) {
       return new Response('Página não encontrada', { status: 404 });
     }
@@ -65,12 +71,12 @@ export async function paginaSite(request, env, url) {
     next.hostname = DOMINIO_PAINEL;
     return Response.redirect(next.href, 308);
   }
-  const redirect = redirecionamentoSite(url, env);
+  const redirect = fpm ? null : redirecionamentoSite(url, env);
   if (redirect) return redirect;
   const rota = caminhoPainel(path, url.hostname);
   const encontrada = rotaConhecida(rota), en = url.searchParams.get('lang') === 'en';
-  const titulo = encontrada ? `LAPAM · ${(TITULOS[rota] || ['Dados públicos municipais','Municipal public data'])[en ? 1 : 0]}` : en ? 'Page not found · LAPAM' : 'Página não encontrada · LAPAM';
-  const descricao = titulo + (en ? '. Official municipal data, indicators, maps, comparisons and downloads.' : '. Dados municipais oficiais, indicadores, mapas, comparações e downloads.');
+  const titulo = fpm ? 'Observatório do FPM · LAPAM' : encontrada ? `LAPAM · ${(TITULOS[rota] || ['Dados públicos municipais','Municipal public data'])[en ? 1 : 0]}` : en ? 'Page not found · LAPAM' : 'Página não encontrada · LAPAM';
+  const descricao = fpm ? 'Fundo de Participação dos Municípios, arrecadação e despesas municipais. Pesquisa LAPAM/UFG, dados oficiais do SICONFI e publicações.' : titulo + (en ? '. Official municipal data, indicators, maps, comparisons and downloads.' : '. Dados municipais oficiais, indicadores, mapas, comparações e downloads.');
   const meta = `<meta property="og:type" content="website"><meta property="og:title" content="${escapar(titulo)}"><meta property="og:description" content="${escapar(descricao)}"><meta property="og:url" content="${escapar(url.origin + path)}"><meta property="og:image" content="${escapar(url.origin)}/logo_lapam.png"><link rel="canonical" href="${escapar(url.origin + path)}">`;
   // O binding de Assets canonicaliza /index.html para /. Pedir o documento
   // pela raiz evita devolver esse redirect no lugar de uma rota da SPA.
