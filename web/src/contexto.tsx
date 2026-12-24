@@ -163,7 +163,7 @@ export const rotuloCategoria = (c: Alerta['categoria']) =>
 
 /** semAno e semBuscaEnte: a página tem o próprio seletor (ex.: evolução das posições, com o período e o município). */
 type Opcoes = {
-  semAno?: boolean; semEnte?: string; semBuscaEnte?: boolean;
+  semAno?: boolean; semEnte?: string; semBuscaEnte?: boolean; somenteMunicipios?: boolean;
   /** saúde: oferece "o último ano de cada fonte" no seletor de ano */
   comUltimo?: boolean;
   /** com comUltimo: é o que vale quando a URL não traz ano */
@@ -265,15 +265,15 @@ function AvisosUrl({ semAno }: { semAno?: boolean }) {
   );
 }
 
-function Filtros({ semAno, semEnte, semBuscaEnte, comUltimo, ultimoPadrao, anosCobertos }: Opcoes) {
+function Filtros({ semAno, semEnte, semBuscaEnte, comUltimo, ultimoPadrao, anosCobertos, somenteMunicipios }: Opcoes) {
   const { entes } = useDados(), f = useFiltros(), caminho = useLocation().pathname;
   const trabalho=caminho.startsWith('/trabalho');
   const comDistrito=incluiDistritoCadastro(caminho);
   const cadastro=useMemo(()=>comDistrito?cadastroEfetivoSaude(entes,NORONHA):entes,[comDistrito,entes]);
   const lugares=useMemo<LugarOpcao[]>(()=>[
-    ...lugaresCadastro(semBuscaEnte?[]:cadastro.filter(x=>x.esfera==='M').map(x=>({cod:x.cod_ibge,nome:x.nome,uf:x.uf}))),
-    ...(!semBuscaEnte?cadastro.filter(x=>x.esfera==='E').map(x=>({grupo:String(x.cod_ibge),nome:x.nome+' · '+t('governo estadual','state government'),uf:x.uf,tipo:'UF' as const})):[]),
-  ],[cadastro,semBuscaEnte]);
+    ...lugaresCadastro(semBuscaEnte?[]:cadastro.filter(x=>x.esfera==='M').map(x=>({cod:x.cod_ibge,nome:x.nome,uf:x.uf}))).filter(x=>!somenteMunicipios||x.tipo!=='D'),
+    ...(!semBuscaEnte&&!somenteMunicipios?cadastro.filter(x=>x.esfera==='E').map(x=>({grupo:String(x.cod_ibge),nome:x.nome+' · '+t('governo estadual','state government'),uf:x.uf,tipo:'UF' as const})):[]),
+  ],[cadastro,semBuscaEnte,somenteMunicipios]);
   const anos=anosCobertos?.length?f.anos.filter(y=>anosCobertos.includes(y)):f.anos;
   const ultimo=!!comUltimo&&(f.ultimo||!!ultimoPadrao&&f.semAnoUrl);
   const ano=anos.includes(f.ano)?f.ano:anos.at(-1)??f.ano;

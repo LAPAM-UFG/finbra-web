@@ -8,3 +8,6 @@ export const caminhoPainel = (pathname, hostname) => {
   return base && (pathname === base || pathname.startsWith(base + '/'))
     ? pathname.slice(base.length) || '/' : pathname;
 };
+
+// Rota independente do observatório, sem interferir no painel histórico.
+export const observatorioFpm = (pathname, hostname) => !!basePainel(hostname) && /^\/fpm\/?$/.test(pathname);

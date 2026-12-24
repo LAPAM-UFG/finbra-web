@@ -67,6 +67,7 @@ export function Fpm() {
     <>
       <h1 className="titulo-pagina">{t('Fundo de Participação dos Municípios', 'Municipal Participation Fund (FPM)')}</h1>
       <p className="subtitulo">{f.rotulo} · {t('FPM bruto', 'Gross FPM')} <Dica rotulo={t('O que é o FPM bruto', 'What gross FPM is')}>{textoFpmBruto()}</Dica></p>
+      <div className="atalho-comparacoes"><a href="https://www.lapamdados.com.br/fpm">Conheça o Observatório do FPM do LAPAM →</a><span>Pesquisa, arrecadação, despesas, distribuição e publicações.</span></div>
       <BarraFiltros />
       <Cobertura dominio="receita" />
       {!f.alvo && (

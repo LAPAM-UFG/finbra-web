@@ -1,0 +1,41 @@
+.fpm-portal{min-height:100vh;display:flex;flex-direction:column}
+.fpm-width{width:min(1400px,100%);margin-inline:auto;padding-inline:clamp(16px,3vw,44px);box-sizing:border-box}
+.fpm-header{background:var(--superficie);border-bottom:1px solid var(--borda)}
+.fpm-header-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:13px}
+.fpm-brand{display:flex;gap:12px;align-items:center;text-decoration:none;color:var(--tinta);font-weight:800;font-size:18px;line-height:1.2}
+.fpm-brand img{height:40px;width:82px;object-fit:contain;background:white;padding:3px;border-radius:5px}
+.fpm-brand small{display:block;font-size:11px;font-weight:500;margin-top:4px;color:var(--tinta-2)}
+.fpm-geral{color:var(--acao-texto);font-weight:650;text-align:right;font-size:13px}
+.fpm-hero{background:linear-gradient(125deg,#002f51 0%,#084761 74%,#376327 100%);color:#fff;padding-block:clamp(25px,4vw,54px);border-bottom:4px solid #a4bc0b}
+.fpm-eyebrow{font-size:11px;letter-spacing:.13em;font-weight:750;color:#d9e8b7;margin-bottom:10px}
+.fpm-hero h1{font-size:clamp(2.2rem,4vw,3.5rem);letter-spacing:-.035em;line-height:1.12;margin:0}
+.fpm-hero p{font-size:clamp(1.15rem,2vw,1.6rem);font-weight:500;margin:5px 0 13px;color:#e8f1f5}
+.fpm-hero-info{font-size:15px;max-width:650px;color:#e7f0f4}
+.fpm-grant{display:inline-block;padding:6px 12px;border:1px solid #8db2bf;border-radius:5px;font-size:12px;font-weight:600;margin-top:20px;color:#f1f7fa}
+.fpm-nav{background:var(--superficie);border-bottom:1px solid var(--borda)}
+.fpm-nav .fpm-width{display:flex;gap:3px;flex-wrap:wrap}
+.fpm-nav button{background:transparent;color:var(--tinta-2);border:0;border-bottom:3px solid transparent;padding:15px 14px;cursor:pointer;font-weight:650;font-size:14px;text-align:left}
+.fpm-nav button[aria-current=page]{border-color:var(--apoio);color:var(--acao-texto);background:var(--acao-suave)}
+.fpm-nav button:hover{background:var(--superficie-2)}
+.fpm-conteudo{flex:1;padding-block:24px 36px;min-width:0}
+.fpm-conteudo h2{font-size:clamp(1.2rem,2vw,1.6rem);letter-spacing:-.02em;margin:0 0 12px}
+.fpm-filtros h2{font-size:1rem;letter-spacing:0}
+.fpm-filtros .filtros{margin-bottom:0}
+.fpm-year{color:var(--tinta-3);font-weight:500}
+.fpm-lead{color:var(--tinta-2);font-size:15px;max-width:950px;margin:0 0 18px}
+.fpm-conteudo .grade-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fpm-conteudo .cartao{min-width:0}
+.fpm-select{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0;color:var(--tinta-2);font-weight:600}
+.fpm-select select{background:var(--superficie);color:var(--tinta);padding:7px 9px;border:1px solid var(--borda-campo);border-radius:5px;max-width:100%}
+.fpm-destaque{background:var(--acao-suave);font-weight:700}
+.fpm-publicacoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.fpm-pub{display:flex;flex-direction:column;align-items:flex-start;margin:0!important;padding:22px!important}
+.fpm-pub h3{font-size:18px;line-height:1.35;margin:12px 0 4px}
+.fpm-pub p{color:var(--tinta-2);margin:5px 0 10px}
+.fpm-pub a{font-weight:650;margin-top:auto;padding-top:8px}
+.fpm-pub-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--tinta-3);font-weight:650}
+.fpm-badge{background:var(--acao-suave);color:var(--acao-texto);padding:3px 7px;border-radius:4px}
+.fpm-footer{background:var(--superficie);border-top:1px solid var(--borda);padding-block:25px;color:var(--tinta-2)}
+.fpm-footer p{margin:4px 0 10px}
+@media(max-width:850px){.fpm-conteudo .grade-2,.fpm-publicacoes{grid-template-columns:1fr}.fpm-nav button{font-size:13px;padding:12px 10px}}
+@media(max-width:480px){.fpm-brand img{width:57px;height:32px}.fpm-brand{font-size:15px}.fpm-brand small{font-size:10px}.fpm-header-inner{gap:8px}.fpm-geral{font-size:11px;max-width:98px}.fpm-nav .fpm-width{padding-inline:8px;gap:0}.fpm-nav button{width:50%;padding:10px;font-size:12px}.fpm-conteudo .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fpm-conteudo .kpi .valor{font-size:clamp(16px,4.5vw,22px)}.fpm-conteudo .kpi{padding:12px 10px}.fpm-conteudo .cabeca-cartao{flex-wrap:wrap}.fpm-pub{padding:16px!important}}
