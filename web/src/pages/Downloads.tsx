@@ -1,3 +1,4 @@
+import { caminhoPainel } from '../../../shared/dominio_site.mjs';
 import { buscarDados as fetch } from '../buscar_dados';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { REDES_EDUCACAO, type RedeEducacao } from '../educacao_rede';
@@ -299,7 +300,7 @@ function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   useEffect(() => {
     if (buscaNormalizada === buscaAtual) return;
     // Uma escolha mais recente pode já ter atualizado o endereço.
-    if (window.location.pathname !== pathname || window.location.search !== search) return;
+    if (caminhoPainel(window.location.pathname, window.location.hostname) !== pathname || window.location.search !== search) return;
     setParametros(buscaNormalizada, { replace: true, preventScrollReset: true });
   }, [buscaAtual, buscaNormalizada, pathname, search, setParametros]);
 
@@ -316,7 +317,7 @@ function Conteudo({ m, descartados }: { m: ManifestoDl; descartados: number }) {
   };
   const validarDownload: MouseEventHandler<HTMLAnchorElement> = (evento) => {
     const atual = lerSelecaoDownload(m, new URLSearchParams(window.location.search));
-    if (window.location.pathname !== pathname ||
+    if (caminhoPainel(window.location.pathname, window.location.hostname) !== pathname ||
       atual.area !== area || atual.uf !== uf || atual.rede !== rede || atual.formato !== fmt) {
       evento.preventDefault();
     }

@@ -110,6 +110,9 @@ button, input, select { font: inherit; color: inherit; }
   position: sticky; top: 0; z-index: 20;
 }
 .topo .logo { height: 34px; flex: none; background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: 3px 8px; }
+.lapam-portal-logo { display:inline-flex; flex:none; }
+.lapam-portal-rodape { margin-top:2rem; padding:1rem 0; border-top:1px solid var(--borda); font-size:13px; }
+.lapam-portal-rodape a { color:var(--acao-texto); }
 .topo-controles { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; }
 .tema {
   background: var(--superficie); color: var(--tinta); border: 1px solid var(--borda-campo); border-radius: 8px;

@@ -1,3 +1,4 @@
+import { caminhoPainel } from '../../shared/dominio_site.mjs';
 import {t} from './idioma';
 /** Contexto visível do gráfico, capturado no clique, inclusive quando o recorte mudou. */
 export type MetadadosImagem={titulo:string;contexto:string;fonte:string;escala?:{cores:string[];rotulos:string[]};legenda?:{cor:string;texto:string}[]};
@@ -31,7 +32,7 @@ export function metadadosDoGrafico(el:HTMLElement,descricao?:string):MetadadosIm
   const escolha=select.selectedOptions[0]?.textContent;
   if(label&&escolha)contexto.push(`${limpar(label)}: ${limpar(escolha)}`);
  }
- const fonte=[...Array.from(secao?.querySelectorAll('p')??[]),...Array.from(main?.querySelectorAll('p.nota-base')??[])].map(p=>limpar(p.textContent)).find(s=>/^Fonte:|^Source:/i.test(s))??fonteDaPagina(location.pathname);
+ const fonte=[...Array.from(secao?.querySelectorAll('p')??[]),...Array.from(main?.querySelectorAll('p.nota-base')??[])].map(p=>limpar(p.textContent)).find(s=>/^Fonte:|^Source:/i.test(s))??fonteDaPagina(caminhoPainel(location.pathname, location.hostname));
  const gradiente=(secao?.querySelector<HTMLElement>('.cl-escala')?.style.backgroundImage??'').match(/#[a-f0-9]{3,8}|rgba?\([^)]+\)/gi)??[];
  const rotulos=Array.from(secao?.querySelectorAll('.cl-escala-rotulos span')??[]).map(e=>limpar(e.textContent));
  const legenda=Array.from(secao?.querySelectorAll('.cl-legenda li')??[]).map(e=>({cor:e.querySelector<HTMLElement>('i')?.style.backgroundColor??'',texto:limpar(e.textContent)})).filter(e=>e.cor&&e.texto);

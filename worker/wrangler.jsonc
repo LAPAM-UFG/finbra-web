@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "finbra-web",
+  // Preserva o endereço legado quando o domínio próprio for conectado pelo painel Cloudflare.
+  "workers_dev": true,
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
   // site compilado (npm run build em web/); rotas desconhecidas caem no index.html (React Router)

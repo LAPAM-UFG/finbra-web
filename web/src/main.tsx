@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { basePainel } from '../../shared/dominio_site.mjs';
 import { App } from './App';
 import { definirIdioma, idioma } from './idioma';
 import './styles.css';
@@ -16,7 +17,7 @@ try {
 definirIdioma(idioma()).finally(() =>
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <BrowserRouter>
+      <BrowserRouter basename={basePainel(window.location.hostname) || undefined}>
         <App />
       </BrowserRouter>
     </StrictMode>,

@@ -1,3 +1,4 @@
+import { PORTAL_LAPAM } from '../../shared/dominio_site.mjs';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { pagina } from './carregar_pagina';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
@@ -265,7 +266,7 @@ export function App() {
     <>
       <a className="pular" href="#conteudo">{t('Pular para o conteúdo', 'Skip to content')}</a>
       <header className="topo">
-        <img className="logo" src="/logo_lapam.png" alt="LAPAM" />
+        <a className="lapam-portal-logo" href={PORTAL_LAPAM} title={t('Conheça o LAPAM', 'About LAPAM')} aria-label={t('Conheça o LAPAM', 'About LAPAM')}><img className="logo" src="/logo_lapam.png" alt="LAPAM" /></a>
         <nav className="areas" aria-label={t('Áreas', 'Areas')}>
           {areas.filter(a=>a.id!=='downloads').map(a=><Link key={a.id} to={{pathname:a.caminho,search:a.busca}} title={a.nome} aria-label={a.nome} className={area===a.id?'ativo':''} aria-current={area===a.id?'page':undefined}>{abasCurtas[a.id] ?? a.nome}</Link>)}
         </nav>
@@ -403,6 +404,7 @@ export function App() {
               <Route path="*" element={<p className="vazio">{t('Página não encontrada.', 'Page not found.')}</p>} />
             </Routes>
           </ProvedorDados></Suspense>
+          <footer className="lapam-portal-rodape"><a href={PORTAL_LAPAM}>{t('Conheça o LAPAM', 'About LAPAM')}</a></footer>
         </main>
       </div>
     </>
