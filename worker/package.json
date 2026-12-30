@@ -11,6 +11,6 @@
     "wrangler": "4.177.0"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "0.133.0"
+    "@anthropic-ai/sdk": "1.25.0"
   }
 }
