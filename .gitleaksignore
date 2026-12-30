@@ -1,0 +1,6 @@
+# False positives reviewed on 2026-12-29: historical Cloudflare Access AUD identifiers.
+# These are application identifiers in signed JWT payloads, not API credentials.
+# Exact fingerprints only; all other matches remain enabled.
+37a178b80c115a99404b5c2a63d2c8a83d6c3b46:worker/wrangler.jsonc:generic-api-key:17
+820a0451c6261f18a77266bd4553e1070e183a1b:worker/wrangler.jsonc:generic-api-key:15
+eca241558901b90d3b978fc1dd576340a90d8007:worker/wrangler.jsonc:generic-api-key:15

@@ -25,6 +25,8 @@
  * Segredo: ANTHROPIC_API_KEY (wrangler secret put ANTHROPIC_API_KEY).
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { CotaIaError, lerUso, reservarUso } from './cota_ia.js';
+import { origemPermitida, textoLimitado } from './protecao.js';
 import { acesso, destinoSeguro } from './acesso.js';
 import { podeConferir } from './conferencia.js';
 import { rotaConversas } from './conversas.js';
@@ -358,10 +360,6 @@ async function chaveDeUso(email) {
   return `ia/uso/${diaDeBrasilia()}/${[...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('')}.json`;
 }
 
-async function lerUso(env, chave) {
-  const o = await env.DADOS.get(chave);
-  return o ? await o.json() : { perguntas: 0, chamadas: 0 };
-}
 
 // ---------------- manifesto (anos, ano-base, cobertura) ----------------
 
@@ -452,15 +450,18 @@ export async function rotaIa(request, env, url) {
   if (url.pathname === '/api/ia/conversas' || url.pathname.startsWith('/api/ia/conversas/')) return rotaConversas(request, env, url, email);
   const chave = await chaveDeUso(email);
   if (url.pathname === '/api/ia/estado' && request.method === 'GET') {
-    const uso = await lerUso(env, chave);
+    let uso;
+    try { ({ uso } = await lerUso(env.DADOS, chave)); }
+    catch { return erro('Não foi possível verificar a cota da IA.', 503); }
     return resposta({ email, restantes: Math.max(0, LIMITE_PERGUNTAS - uso.perguntas), limite: LIMITE_PERGUNTAS, configurada: !!env.ANTHROPIC_API_KEY, modelo: modelosDe(env)[PADRAO], modelo_padrao: PADRAO, modelos: modelosDe(env), pode_conferir: podeConferir(email, env) });
   }
   if (url.pathname !== '/api/ia') return erro('não encontrado', 404);
   if (request.method !== 'POST') return erro('método não permitido', 405);
+  if (!origemPermitida(request, url)) return erro('origem não permitida', 403);
   if (!env.ANTHROPIC_API_KEY) return erro('a IA ainda não foi configurada (falta a chave da Anthropic)', 503);
 
-  const bruto = await request.text();
-  if (bruto.length > MAX_CORPO) return erro('conversa longa demais: comece uma nova', 413);
+  const bruto = await textoLimitado(request, MAX_CORPO);
+  if (bruto === null) return erro('conversa longa demais: comece uma nova', 413);
   let corpo;
   try {
     corpo = JSON.parse(bruto);
@@ -475,9 +476,7 @@ export async function rotaIa(request, env, url) {
   if (typeof escolha !== 'string' || !Object.hasOwn(ESCOLHAS, escolha)) return erro('modelo inválido: use "haiku"', 400, 'modelo_invalido');
 
   const nova = ehPergunta(mensagens.at(-1));
-  const uso = await lerUso(env, chave);
-  if (nova && uso.perguntas >= LIMITE_PERGUNTAS) return erro(`limite de ${LIMITE_PERGUNTAS} perguntas por dia atingido`, 429);
-  if (uso.chamadas >= LIMITE_CHAMADAS) return erro('limite diário de consultas atingido', 429);
+
 
   // trim: a chave colada no painel da Cloudflare às vezes vem com espaço ou quebra de linha
   const segredo = env.ANTHROPIC_API_KEY.trim().replace(/^["']|["']$/g, '');
@@ -509,20 +508,25 @@ export async function rotaIa(request, env, url) {
   // mesmo só com responder estrita, a gramática às vezes passa do limite da API (400 "compiled grammar is too
   // large", não cobrado): repete sem modo estrito; a página confere e normaliza a resposta do mesmo jeito
   // por streaming (o SDK recusa, ou a conexão cai, numa chamada longa sem ele); a página recebe a mensagem inteira no fim
+  let atualizado;
+  const chamar = async (cliente, corpoModelo) => {
+    atualizado = await reservarUso(env.DADOS, chave, nova && !atualizado, LIMITE_PERGUNTAS, LIMITE_CHAMADAS);
+    return cliente.messages.stream(corpoModelo).finalMessage();
+  };
   const criar = async (cliente) => {
     try {
-      return await cliente.messages.stream(pedido).finalMessage();
+      return await chamar(cliente, pedido);
     } catch (e) {
       if (assinaturaInvalida(e)) {
         // recuperação controlada, uma única vez: sem nenhum bloco de raciocínio no histórico e sem raciocínio na
         // chamada (o prefixo mudou, o bloco não vale); as perguntas, os resultados e os pares tool_use/tool_result seguem
         console.log(JSON.stringify({ ia: { assinatura: 'refeito sem raciocinio' } }));
         const { thinking, ...resto } = pedido;
-        return await cliente.messages.stream({ ...resto, messages: semRaciocinioAntigo(mensagens, true) }).finalMessage();
+        return await chamar(cliente, { ...resto, messages: semRaciocinioAntigo(mensagens, true) });
       }
       if (!gramaticaGrande(e)) throw e;
       console.log(JSON.stringify({ ia: { estrito: false } }));
-      return cliente.messages.stream({ ...pedido, tools: SEM_ESTRITO }).finalMessage();
+      return chamar(cliente, { ...pedido, tools: SEM_ESTRITO });
     }
   };
   let msg;
@@ -530,23 +534,22 @@ export async function rotaIa(request, env, url) {
     // chaves de API vão no cabeçalho x-api-key; as chaves de usuário do console novo (sk-ant-usr-…) podem
     // exigir Authorization: Bearer. Recusada a primeira forma (401, não cobrado), tenta a outra.
     try {
-      msg = await criar(new Anthropic({ apiKey: segredo }));
+      msg = await criar(new Anthropic({ apiKey: segredo, maxRetries: 0 }));
     } catch (e) {
       if (!(e instanceof Anthropic.AuthenticationError)) throw e;
-      msg = await criar(new Anthropic({ apiKey: null, authToken: segredo }));
+      msg = await criar(new Anthropic({ apiKey: null, authToken: segredo, maxRetries: 0 }));
       console.log(JSON.stringify({ ia: { autenticacao: 'bearer' } }));
     }
   } catch (e) {
+    if (e instanceof CotaIaError) return erro(e.message, e.status);
     if (e instanceof Anthropic.AuthenticationError) return erro('a chave da Anthropic gravada no Worker foi recusada (401): confira se é a chave ativa no console', 502);
     if (e instanceof Anthropic.RateLimitError) return erro(`a IA está sobrecarregada (modelo ${escolha}); tente de novo em instantes ou escolha o outro modelo`, 503);
     if (e instanceof Anthropic.NotFoundError || e instanceof Anthropic.PermissionDeniedError) return erro(`o modelo ${escolha} não está disponível para esta chave no momento; escolha o outro modelo ou tente mais tarde`, 502);
-    if (e instanceof Anthropic.BadRequestError) return erro(`pedido recusado pela API: ${e.message}`, 400);
+    if (e instanceof Anthropic.BadRequestError) return erro(assinaturaInvalida(e) ? 'pedido recusado pela API: signature inválida' : 'pedido recusado pela API da Anthropic', 400);
     if (e instanceof Anthropic.APIError) return erro(`falha na API da Anthropic (${e.status ?? 'sem status'})`, 502);
     throw e;
   }
 
-  const atualizado = { perguntas: uso.perguntas + (nova ? 1 : 0), chamadas: uso.chamadas + 1 };
-  await env.DADOS.put(chave, JSON.stringify(atualizado), { httpMetadata: { contentType: 'application/json' } });
   console.log(JSON.stringify({ ia: { paineis, escolha, parada: msg.stop_reason, modelo: msg.model, uso: msg.usage } }));
 
   return resposta({

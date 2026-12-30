@@ -13,9 +13,11 @@
  *   PUT    /api/ia/conversas/<id>   { conversa, resumo } -> { atualizadaEm }
  *   DELETE /api/ia/conversas/<id>
  */
+import { origemPermitida, textoLimitado } from './protecao.js';
+
 const FORMATO = 'lapam-ia-conversa';
 const ID = /^[A-Za-z0-9-]{8,64}$/;
-const MAX_CONVERSA = 25_000_000; // caracteres do pedido (tabelas de até 2.000 linhas por consulta)
+const MAX_CONVERSA = 25_000_000; // bytes do pedido (tabelas de até 2.000 linhas por consulta)
 const MAX_CONVERSAS = 2000;
 const MAX_BUSCA = 20_000;
 const MAX_TEXTO = 300;
@@ -91,27 +93,17 @@ async function mudarIndice(env, pasta, mudar) {
     if (novos instanceof Response) return novos;
     const gravado = await env.DADOS.put(`${pasta}/indice.json`, JSON.stringify(novos), {
       httpMetadata: { contentType: 'application/json' },
-      ...(etag ? { onlyIf: { etagMatches: etag } } : {}),
+      onlyIf: etag ? { etagMatches: etag } : new Headers({ 'If-None-Match': '*' }),
     });
     if (gravado) return null;
   }
   return erro('o histórico está sendo gravado por outra aba; tente de novo', 409);
 }
 
-function mesmaOrigem(origem, url) {
-  try {
-    const o = new URL(origem);
-    return o.origin === url.origin || (url.hostname === 'localhost' && o.hostname === 'localhost');
-  } catch {
-    return false;
-  }
-}
-
 export async function rotaConversas(request, env, url, email) {
   // gravar e excluir só a partir do próprio site (a sessão do Access vai junto em qualquer pedido ao domínio); no
   // computador local, o Vite (porta 5180) repassa os pedidos ao Worker (porta 8787)
-  const origem = request.headers.get('Origin');
-  if (request.method !== 'GET' && origem && !mesmaOrigem(origem, url)) return erro('origem não permitida', 403);
+  if (request.method !== 'GET' && !origemPermitida(request, url)) return erro('origem não permitida', 403);
 
   const pasta = await pastaDe(email);
   const resto = url.pathname.slice('/api/ia/conversas'.length).replace(/^\//, '');
@@ -124,7 +116,8 @@ export async function rotaConversas(request, env, url, email) {
     for (const [id, m] of gravadas) if (!noIndice.has(id)) lista.push(resumoDosMetadados(id, m));
     return json({ resumos: lista });
   }
-  const id = decodeURIComponent(resto);
+  let id;
+  try { id = decodeURIComponent(resto); } catch { return erro('identificador inválido', 400); }
   if (!ID.test(id)) return erro('identificador inválido', 400);
   const chave = `${pasta}/${id}.json`;
 
@@ -135,8 +128,8 @@ export async function rotaConversas(request, env, url, email) {
   }
 
   if (request.method === 'PUT') {
-    const bruto = await request.text();
-    if (bruto.length > MAX_CONVERSA) return erro('conversa grande demais para guardar na conta: exporte-a em JSON', 413);
+    const bruto = await textoLimitado(request, MAX_CONVERSA);
+    if (bruto === null) return erro('conversa grande demais para guardar na conta: exporte-a em JSON', 413);
     let corpo;
     try {
       corpo = JSON.parse(bruto);

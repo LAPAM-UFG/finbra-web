@@ -375,6 +375,7 @@ describe('conversas na conta', () => {
       m,
       get: async (k) => (m.has(k) ? objeto(m.get(k)) : null),
       put: async (k, valor, o = {}) => {
+        if (o.onlyIf instanceof Headers && o.onlyIf.get('If-None-Match') === '*' && m.has(k)) return null;
         if (o.onlyIf?.etagMatches && m.get(k)?.etag !== o.onlyIf.etagMatches) return null;
         m.set(k, { valor: String(valor), etag: `e${++n}`, customMetadata: o.customMetadata });
         return { etag: `e${n}` };
@@ -463,8 +464,18 @@ describe('modelo por pedido (só Haiku no site)', () => {
     ['message_stop', { type: 'message_stop' }],
   ].map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('');
   const r2 = () => {
-    const m = new Map();
-    return { get: async (k) => (m.has(k) ? { json: async () => JSON.parse(m.get(k)) } : null), put: async (k, v) => void m.set(k, String(v)), m };
+    const m = new Map(), etags = new Map();
+    let n = 0;
+    return { m,
+      get: async (k) => m.has(k) ? { etag: etags.get(k), json: async () => JSON.parse(m.get(k)) } : null,
+      put: async (k, v, { onlyIf } = {}) => {
+        if (onlyIf instanceof Headers && onlyIf.get('If-None-Match') === '*' && m.has(k)) return null;
+        if (onlyIf?.etagMatches && etags.get(k) !== onlyIf.etagMatches) return null;
+        const etag = String(++n);
+        m.set(k, String(v)); etags.set(k, etag);
+        return { etag };
+      }
+    };
   };
   const enviar = async (modelo, env = {}) => {
     const chamadas = [];
@@ -584,7 +595,16 @@ describe('assinatura dos blocos de raciocínio', () => {
     globalThis.fetch = async (_u, init) => { chamadas.push(JSON.parse(init.body)); return respostas[Math.min(chamadas.length - 1, respostas.length - 1)](); };
     try {
       const m = new Map();
-      const dados = { get: async () => null, put: async (k, v) => void m.set(k, v) };
+      const dados = {
+        get: async k => m.has(k) ? { etag: m.get(k).etag, json: async () => JSON.parse(m.get(k).v) } : null,
+        put: async (k, v, { onlyIf } = {}) => {
+          const anterior = m.get(k);
+          if (onlyIf instanceof Headers && onlyIf.get('If-None-Match') === '*' && anterior) return null;
+          if (onlyIf?.etagMatches && anterior?.etag !== onlyIf.etagMatches) return null;
+          const etag = String(Number(anterior?.etag ?? 0) + 1); m.set(k, { v, etag });
+          return { etag };
+        }
+      };
       const url = new URL('https://localhost/api/ia');
       const r = await rotaIa(new Request(url, { method: 'POST', body: JSON.stringify({ idioma: 'pt', paineis: ['trabalho'], mensagens: historico }) }),
         { IA_HABILITADA: 'true', ANTHROPIC_API_KEY: 'x', IA_DEV_EMAIL: 'a@b.c', DADOS: dados }, url);

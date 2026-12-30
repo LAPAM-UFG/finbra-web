@@ -4,11 +4,11 @@
   "type": "module",
   "scripts": {
     "deploy": "wrangler deploy",
-    "test": "node --test testes/ia.test.js testes/ia_pausa.test.js testes/saneamento.test.js testes/paineis_preparados.test.js testes/site.test.js",
+    "test": "node --test testes/ia.test.js testes/ia_pausa.test.js testes/saneamento.test.js testes/paineis_preparados.test.js testes/site.test.js testes/protecao.test.js",
     "test:dados": "node --test testes/dados.test.js"
   },
   "devDependencies": {
-    "wrangler": "4.169.1"
+    "wrangler": "4.177.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.133.0"
