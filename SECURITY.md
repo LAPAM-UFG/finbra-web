@@ -11,7 +11,7 @@ O LAPAM Dados é um projeto de ciência aberta. A API e o código permanecem pú
 - Os bindings de controle de requisições do Worker são deliberadamente conservadores (3.000/minuto por IP para dados; 120/minuto por IP para IA). São aproximados e por localidade Cloudflare, não um teto de gastos. Verificar os IDs de namespace na conta, monitorar bloqueios de laboratórios/redes compartilhadas e ajustar com métricas. Não exigir login para download científico.
 - A IA reserva a cota diária antes de cada tentativa externa, incluindo tentativas de recuperação. Falha de armazenamento impede a chamada. Tentativas recusadas contam conservadoramente na cota; retentativas automáticas do SDK ficam desativadas.
 - Configurar alertas de consumo e limites disponíveis nas contas Cloudflare e Anthropic; não confundir alerta com teto de gastos. Conferir também as políticas do domínio legado.
-- Dependabot cria propostas de atualização; revisar e testar antes de publicar. A auditoria npm informa riscos, mas não atualiza automaticamente nem bloqueia o build nesta primeira etapa.
+- Dependabot cria propostas de atualização; revisar e testar antes de publicar. A auditoria npm impede a aprovação automática diante de alertas altos/críticos. A varredura do histórico Git usa Gitleaks com relatório redigido e sem publicação dos valores ou caminhos; revisar eventuais alertas em ambiente privado.
 
 ## Divulgação responsável
 

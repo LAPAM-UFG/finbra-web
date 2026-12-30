@@ -40,8 +40,37 @@ jobs:
           npm ci --prefix web
           npm run build --prefix web
       - name: Auditar dependências do Worker
-        continue-on-error: true
         run: npm audit --prefix worker --audit-level=high
       - name: Auditar dependências da interface
-        continue-on-error: true
         run: npm audit --prefix web --audit-level=high
+
+  historico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verificar histórico Git sem publicar possíveis segredos
+        shell: bash
+        run: |
+          set -euo pipefail
+          arquivo="$RUNNER_TEMP/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location --retry 2 "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" --output "$arquivo"
+          printf '%s  %s\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' "$arquivo" | sha256sum --check
+          tar -xzf "$arquivo" -C "$RUNNER_TEMP" gitleaks
+          # Não imprimir o relatório de possíveis credenciais em um repositório público.
+          set +e
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner --exit-code 10 --log-opts="--all" --report-format json --report-path "$RUNNER_TEMP/segredos.json" "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/gitleaks.log" 2>&1
+          resultado=$?
+          set -e
+          if [ "$resultado" -eq 10 ]; then
+            python -c 'import json,sys; print("Possíveis credenciais no histórico:", len(json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/segredos.json"
+            echo "Revisão privada necessária; nenhum valor ou caminho foi publicado."
+            exit 1
+          elif [ "$resultado" -ne 0 ]; then
+            echo "Não foi possível completar a varredura do histórico."
+            exit 1
+          fi
+          echo "Nenhum possível segredo detectado pelo scanner no histórico acessível."
