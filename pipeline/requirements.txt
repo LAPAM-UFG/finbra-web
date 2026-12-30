@@ -4,7 +4,7 @@ pandas>=2.2
 pyarrow>=17
 truststore>=0.9
 boto3>=1.35
-xlrd>=2.0
+xlrd>=2.0.2
 openpyxl>=3.1
 python-calamine>=0.3
 pyodbc>=5.2; sys_platform == "win32"
