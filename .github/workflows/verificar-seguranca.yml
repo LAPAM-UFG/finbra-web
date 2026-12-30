@@ -1,0 +1,47 @@
+name: Verificar segurança e regressões
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            worker/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+      - name: Instalar dependências do Worker
+        run: npm ci --prefix worker --ignore-scripts
+      - name: Testar Worker, API de dados e coleta
+        run: |
+          npm test --prefix worker
+          npm run test:dados --prefix worker
+          node --test worker_fontes/testes/*.test.mjs
+          python -m unittest discover -s pipeline -p 'testes_atualizacao_backup_privado.py'
+      - name: Compilar site
+        run: |
+          npm ci --prefix web
+          npm run build --prefix web
+      - name: Auditar dependências do Worker
+        continue-on-error: true
+        run: npm audit --prefix worker --audit-level=high
+      - name: Auditar dependências da interface
+        continue-on-error: true
+        run: npm audit --prefix web --audit-level=high

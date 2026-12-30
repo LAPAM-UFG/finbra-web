@@ -8,11 +8,13 @@ import { rotaDados } from './dados.js';
 import { cabecalhosSeguros, paginaSite } from './site.js';
 import { porConteudo, referenciaVersao, objetoVersao } from './versoes_dados.js';
 
-const PREFIXOS_PUBLICOS = /^(silver|gold)\//;
+import { chavePublica, limitarTransporte } from './protecao.js';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const bloqueada = await limitarTransporte(request, env, url);
+    if (bloqueada) return cabecalhosSeguros(bloqueada);
     let response;
     if (url.pathname === '/api/dados' || url.pathname.startsWith('/api/dados/')) response = await rotaDados(request, env, url, servirDados);
     else if (url.pathname.startsWith('/dados/')) response = await servirDados(request, env, url);
@@ -33,11 +35,13 @@ async function servirDados(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return new Response('Método não permitido', { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
-  const caminho = decodeURIComponent(url.pathname.slice('/dados/'.length));
+  let caminho;
+  try { caminho = decodeURIComponent(url.pathname.slice('/dados/'.length)); }
+  catch { return new Response('Caminho inválido', { status: 400 }); }
   const versao = caminho.match(/^v\/([0-9]{8,40})\//)?.[1];
   if (caminho.startsWith('v/') && !versao) return new Response('Edição inválida', {status:404,headers:{'Cache-Control':'no-store'}});
   const chave = caminho.replace(/^v\/[0-9]+\//, '');
-  if (!PREFIXOS_PUBLICOS.test(chave) || chave.includes('..')) {
+  if (!chavePublica(chave)) {
     return new Response('Não encontrado', { status: 404 });
   }
   const congelada = versao && !porConteudo(chave) ? await referenciaVersao(env.DADOS,versao,chave) : null;

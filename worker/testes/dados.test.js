@@ -147,3 +147,23 @@ test('rede de ensino seleciona arquivos prontos distintos e preserva a API anter
  assert.equal(c.arquivos.length,4);assert(c.arquivos.every(a=>a.rede==='municipal'&&a.url.endsWith('?rede=municipal')));
  for(const q of ['tema=saude&rede=municipal','tema=educacao&rede=errada','tema=educacao&rede=municipal&rede=estadual'])assert.equal((await f.fetch(`${api}/painel.dta?${q}`)).status,400);
 });
+
+test('rate limit bloqueia antes de consultar o R2 e preserva acesso normal e CORS', async () => {
+  const f = fixture();
+  f.env.LIMITE_DADOS = { limit: async () => ({ success: false }) };
+  const r = await f.fetch(api + '/painel.dta', { headers: { 'CF-Connecting-IP': '192.0.2.1' } });
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.fetch(api + '/painel.dta', { method: 'OPTIONS' })).status, 204);
+  f.env.LIMITE_DADOS = { limit: async () => ({ success: true }) };
+  assert.equal((await f.fetch(api + '/painel.dta')).status, 200);
+});
+test('chaves internas e percent-encoding inválido não chegam ao R2', async () => {
+  const f = fixture();
+  for (const path of ['/dados/backups/actions/teste', '/dados/ia/teste', '/dados/gold/.env', '/dados/gold/a%00b', '/dados/gold/%ZZ']) {
+    const r = await f.fetch(path);
+    assert([400, 404].includes(r.status), path);
+  }
+  assert.equal(f.calls.length, 0);
+});

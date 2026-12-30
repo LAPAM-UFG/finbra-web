@@ -19,4 +19,12 @@ __pycache__/
 
 # wrangler (Cloudflare)
 .wrangler/
-worker/.dev.vars
+# Wrangler de todos os Workers, inclusive variantes por ambiente.
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json

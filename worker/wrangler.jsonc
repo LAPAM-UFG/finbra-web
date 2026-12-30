@@ -19,5 +19,10 @@
   "vars": { "IA_HABILITADA": "false", "ACCESS_TEAM": "icy-breeze-2aa0.cloudflareaccess.com", "ACCESS_AUD": "b9f953be729d05835209504ba7d3ee7c01cd9135dfa5182ebca9c7f3e323da13" },
   // bucket privado com os Parquet: só o Worker lê
   "r2_buckets": [{ "binding": "DADOS", "bucket_name": "lapam-finbra" }],
+  // Limites conservadores por IP/localidade; preservar as numerosas leituras Range do DuckDB.
+  "ratelimits": [
+    { "name": "LIMITE_DADOS", "namespace_id": "2026122901", "simple": { "limit": 3000, "period": 60 } },
+    { "name": "LIMITE_IA", "namespace_id": "2026122902", "simple": { "limit": 120, "period": 60 } }
+  ],
   "observability": { "enabled": true }
 }
