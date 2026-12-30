@@ -5,7 +5,7 @@ pyarrow>=17
 truststore>=0.9
 boto3>=1.35
 xlrd>=2.0
-openpyxl>=3.1
+openpyxl>=3.1.5
 python-calamine>=0.3
 pyodbc>=5.2; sys_platform == "win32"
 access-parser==0.0.4; sys_platform != "win32"
